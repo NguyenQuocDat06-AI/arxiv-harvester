@@ -24,6 +24,19 @@ _YEAR_RE = re.compile(r"\b(19\d{2}|20[0-3]\d)\b")
 _LATEX_CMD_ARG_RE = re.compile(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}")
 _LATEX_ACCENT_SYM_RE = re.compile(r"\\[\"'\^`~=.]\s*\{?([a-zA-Z])\}?")
 _LATEX_ACCENT_LET_RE = re.compile(r"\\[uvHcdbrkt](?:\s+|\{)([a-zA-Z])\}?")
+_LATEX_LIGATURES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\\aa(?:\s*\{\s*\}|\b)"), "a"),
+    (re.compile(r"\\AA(?:\s*\{\s*\}|\b)"), "A"),
+    (re.compile(r"\\ae(?:\s*\{\s*\}|\b)"), "ae"),
+    (re.compile(r"\\AE(?:\s*\{\s*\}|\b)"), "AE"),
+    (re.compile(r"\\oe(?:\s*\{\s*\}|\b)"), "oe"),
+    (re.compile(r"\\OE(?:\s*\{\s*\}|\b)"), "OE"),
+    (re.compile(r"\\ss(?:\s*\{\s*\}|\b)"), "ss"),
+    (re.compile(r"\\[lL](?:\s*\{\s*\}|(?![a-zA-Z]))"), "l"),
+    (re.compile(r"\\[oO](?:\s*\{\s*\}|(?![a-zA-Z]))"), "o"),
+    (re.compile(r"\\[iI](?:\s*\{\s*\}|\b)"), "i"),
+    (re.compile(r"\\[jJ](?:\s*\{\s*\}|\b)"), "j"),
+)
 _LATEX_CMD_BARE_RE = re.compile(r"\\[a-zA-Z]+\*?\s*")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9\s]+")
 _MULTI_SPACE_RE = re.compile(r"\s+")
@@ -43,6 +56,8 @@ def strip_latex(text: str | None) -> str:
     s = str(text)
     s = _LATEX_ACCENT_SYM_RE.sub(r"\1", s)
     s = _LATEX_ACCENT_LET_RE.sub(r"\1", s)
+    for pat, repl in _LATEX_LIGATURES:
+        s = pat.sub(repl, s)
     # Gỡ tối đa 3 lớp lồng nhau như \textbf{\emph{...}}
     for _ in range(3):
         updated = _LATEX_CMD_ARG_RE.sub(r" \1 ", s)
@@ -50,7 +65,7 @@ def strip_latex(text: str | None) -> str:
             break
         s = updated
     s = _LATEX_CMD_BARE_RE.sub(" ", s)
-    s = s.replace("{", " ").replace("}", " ").replace("~", " ").replace("$", " ")
+    s = s.replace("{", "").replace("}", "").replace("~", " ").replace("$", " ")
     s = fold_ascii(s)
     return _MULTI_SPACE_RE.sub(" ", s).strip()
 
@@ -78,6 +93,7 @@ def tokenize_title(text: str | None, *, remove_stopwords: bool = True) -> list[s
 
 
 def _split_author_string(raw: str) -> list[str]:
+    """Tách chuỗi danh sách tác giả theo 'and', ';', '&' hoặc dấu phẩy nhiều phần tử."""
     parts = re.split(r"\s+and\s+|\s*;\s*|\s*&\s*", raw, flags=re.IGNORECASE)
     if len(parts) == 1 and parts[0].count(",") >= 2 and "et al" not in parts[0].lower():
         # Dạng "A. Smith, B. Jones, C. Lee"

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 def file_hash(path):
+    """Compute the lowercase SHA-256 hex digest of a file."""
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -29,6 +30,7 @@ def file_hash(path):
 
 
 def safe_name(name):
+    """Validate that an archive member path is relative under raw or shard."""
     path = PurePosixPath(name)
     if (not isinstance(name, str) or path.is_absolute() or path.as_posix() != name
             or ".." in path.parts or "\\" in name or ":" in name
@@ -38,6 +40,7 @@ def safe_name(name):
 
 
 def walk(root):
+    """Yield non-temporary paths beneath root while rejecting any symlinks."""
     if root.is_symlink():
         raise ValueError("Backup input is a symlink")
     if not root.exists():
@@ -50,6 +53,7 @@ def walk(root):
 
 
 def remove_inside(root, path):
+    """Delete a file, symlink, or directory strictly contained inside root."""
     if not resolved_is_relative_to(path.resolve(), root.resolve(), allow_equal=False):
         raise ValueError("Backup removal escapes staging")
     if path.is_symlink() or path.is_file():
@@ -59,7 +63,10 @@ def remove_inside(root, path):
 
 
 class CheckpointBackup:
+    """Manage verified incremental tar.gz checkpoint backups and restores."""
+
     def __init__(self, raw_dir, shard_dir, backup_dir):
+        """Initialize backup storage paths and load the current HEAD commit if present."""
         self.raw, self.shard, self.directory = map(lambda p: Path(p).resolve(), (raw_dir, shard_dir, backup_dir))
         if any(resolved_is_relative_to(self.directory, p) or resolved_is_relative_to(p, self.directory) for p in (self.raw, self.shard)):
             raise ValueError("Backup directory must be outside raw/shard")
@@ -70,6 +77,7 @@ class CheckpointBackup:
         self.commits = 0
 
     def _head(self):
+        """Load and verify the commit record referenced by HEAD.json, or return None."""
         path = self.directory / "HEAD.json"
         if not path.exists():
             return None
@@ -77,6 +85,7 @@ class CheckpointBackup:
         return self._record(head["generation"], head["sha256"])
 
     def _record(self, generation, expected):
+        """Read and checksum-verify a backup generation commit JSON file."""
         if not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Invalid backup generation")
         path = self.directory / (generation + ".json")
@@ -89,10 +98,12 @@ class CheckpointBackup:
         return record
 
     def save(self, paper_ids=(), include_outputs=False):
+        """Acquire the backup mutex and write a verified incremental backup commit."""
         with LocalMutex("drive-backup:" + str(self.directory), timeout=0):
             return self._save(paper_ids, include_outputs)
 
     def _save(self, paper_ids, include_outputs):
+        """Package changed checkpoint, raw, and shard files into a verified commit generation."""
         head = self._head()
         if (head or {}).get("generation") != (self.previous or {}).get("generation"):
             raise RuntimeError("Backup changed in another runtime; stop this writer")
@@ -207,11 +218,13 @@ class CheckpointBackup:
         return self.summary()
 
     def summary(self):
+        """Return a summary dictionary of the backup directory and latest generation."""
         return {"directory": str(self.directory), "generation": (self.previous or {}).get("generation"),
                 "checkpoint_ids": (self.previous or {}).get("done_ids", 0), "commits_this_run": self.commits}
 
     @staticmethod
     def _verify_archive(path, destination=None):
+        """Verify archive manifest and member checksums, optionally extracting into destination."""
         with tarfile.open(path, "r:gz") as archive:
             members = archive.getmembers()
             names = [row.name for row in members]
@@ -268,6 +281,7 @@ class CheckpointBackup:
             return manifest
 
     def restore(self, workspace):
+        """Restore the committed backup chain into an empty workspace directory."""
         target = Path(workspace).resolve()
         if target.exists() and any(target.iterdir()):
             raise FileExistsError("Restore requires an empty local workspace")

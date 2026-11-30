@@ -99,6 +99,7 @@ class ResourceProfiler:
         disk_interval_sec: float = 30.0,
         samples_path: str | Path | None = None,
     ) -> None:
+        """Initialize sampling intervals, watched directories, and synchronization state."""
         if not math.isfinite(sample_interval_sec) or sample_interval_sec <= 0:
             raise ValueError("sample_interval_sec phải lớn hơn 0")
         if not math.isfinite(disk_interval_sec) or disk_interval_sec <= 0:
@@ -153,6 +154,7 @@ class ResourceProfiler:
         self._disk_thread.start()
 
     def _append_samples(self, rows):
+        """Append JSON-lines resource samples to samples_path if configured."""
         if self.samples_path is None:
             return
         try:
@@ -163,12 +165,14 @@ class ResourceProfiler:
             self._sample_write_error = repr(error)
 
     def _sample(self, disk: bool = True) -> None:
+        """Collect a memory sample and optionally a disk usage sample."""
         with self._sampling_lock:
             self._sample_memory()
         if disk:
             self._sample_disk()
 
     def _sample_memory(self):
+        """Record combined RSS memory of the process and its live descendants."""
         try:
             rss = self._process.memory_info().rss
         except psutil.Error:
@@ -194,6 +198,7 @@ class ResourceProfiler:
         self._append_samples([{"kind": "rss", "elapsed_sec": timestamp-self._start_perf, "rss_bytes": rss}])
 
     def _sample_disk(self):
+        """Measure watched directory sizes while avoiding double-counting nested directories."""
         with self._disk_lock:
             sizes = {label: dir_size_bytes(path) for label, path in self.watch_dirs.items()}
             timestamp = time.perf_counter()
@@ -201,6 +206,7 @@ class ResourceProfiler:
             for label, path in sorted(self.watch_dirs.items(), key=lambda item: len(os.path.abspath(item[1]))):
                 absolute = os.path.realpath(path)
                 def contained(parent):
+                    """Return whether absolute falls inside an already selected root directory."""
                     try:
                         return os.path.commonpath([absolute, parent]) == parent
                     except ValueError:
@@ -215,14 +221,17 @@ class ResourceProfiler:
             self._append_samples([{"kind": "disk", **sample}])
 
     def capture(self, disk: bool = True) -> None:
+        """Trigger an immediate resource sample while profiling is active."""
         if self._start_perf is not None and self._end_perf is None:
             self._sample(disk=disk)
 
     def _sampling_loop(self) -> None:
+        """Periodically sample process memory until profiling stops."""
         while not self._stop_event.wait(self.sample_interval_sec):
             self._sample(disk=False)
 
     def _disk_sampling_loop(self):
+        """Periodically sample watched directory disk usage until profiling stops."""
         while not self._stop_event.wait(self.disk_interval_sec):
             self._sample_disk()
 
@@ -242,6 +251,7 @@ class ResourceProfiler:
             _ACTIVE_PROFILER.reset(token)
 
     def _stop(self) -> None:
+        """Signal background sampling threads to stop, join them, and take a final sample."""
         if self._thread is None:
             raise RuntimeError("Profiler chưa được bắt đầu")
         if self._end_perf is not None:

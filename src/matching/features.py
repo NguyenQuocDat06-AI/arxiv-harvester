@@ -202,6 +202,7 @@ def fit_title_tfidf(
 
 
 def _cite_key_author_year_hit(cite_key: str, ref: RefCandidate) -> float:
+    """Chấm mức độ trùng khớp họ tác giả đầu (+0.6) và năm (+0.4) trong citation_key."""
     ck = fold_ascii(cite_key)
     hit = 0.0
     if ref.parsed_authors:

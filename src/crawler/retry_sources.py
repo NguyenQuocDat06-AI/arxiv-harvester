@@ -19,6 +19,7 @@ from .profiler import _write_json_atomic
 
 
 def _verified_source(row: dict) -> dict | None:
+    """Return verified local manifest evidence if an already-present version needs no retry."""
     identifier = row["arxiv_id"] + row["version"]
     raw = Path(row["raw_dir"])
     try:
@@ -46,6 +47,7 @@ def retry_sources(manifest: str, output_dir: str, execute=False, limit: int | No
                   read_timeout_sec: float = 45.0, download_attempts: int = 2,
                   min_free_gb: float = 4.0, prefer_known_sources: bool = False,
                   source_rate_limit_sec: float = 3.0) -> dict:
+    """Plan or execute retries for audited paper versions and write repaired shards."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
     if not math.isfinite(read_timeout_sec) or read_timeout_sec <= 0:
@@ -77,6 +79,7 @@ def retry_sources(manifest: str, output_dir: str, execute=False, limit: int | No
                       pid=os.getpid(), started_at_utc=datetime.now(timezone.utc).isoformat())
         started = time.perf_counter()
         def persist():
+            """Atomically persist the current retry report to output and run directories."""
             report["elapsed_sec"] = round(time.perf_counter() - started, 3)
             _write_json_atomic(str(output / "retry_report.json"), report)
             _write_json_atomic(str(run_dir / "retry_report.json"), report)
@@ -156,6 +159,7 @@ def retry_sources(manifest: str, output_dir: str, execute=False, limit: int | No
 
 
 def main(argv=None):
+    """CLI entry point for retrying audited arXiv source versions."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output-dir", required=True)

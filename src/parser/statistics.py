@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 
 
 def summarize(manifests: list[dict], papers: list[dict]) -> dict:
+    """Aggregate parsing status, coverage, deduplication, and diagnostic metrics."""
     status = Counter(row["status"] for row in manifests)
     available = sum(row.get("has_tex", False) for row in manifests)
     success = status["success"]
@@ -28,6 +29,7 @@ def summarize(manifests: list[dict], papers: list[dict]) -> dict:
                          "successful_version_coverage": counts["success"] / expected if expected else None,
                          "version_coverage": known_versions / expected if expected else None})
     def ratio(before, after):
+        """Compute the fractional reduction from `before` to `after`, or None if zero."""
         return (before - after) / before if before else None
     counts = {}
     for name in ("elements", "bibtex"):

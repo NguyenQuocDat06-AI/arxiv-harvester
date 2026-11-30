@@ -20,6 +20,7 @@ SCHEMAS = {"elements": ELEMENTS_SCHEMA, "hierarchy": HIERARCHY_SCHEMA, "bibtex":
 
 
 def _graph_errors(graph: dict, kinds: dict) -> list[str]:
+    """Validate that a version hierarchy graph has one document root and no cycles."""
     nodes = set(graph) | {child for children in graph.values() for child in children}
     incoming = dict.fromkeys(nodes, 0)
     for children in graph.values():
@@ -44,6 +45,7 @@ def _graph_errors(graph: dict, kinds: dict) -> list[str]:
 
 
 def write_parquet(rows: list[dict], schema: pa.Schema, path: str | Path) -> None:
+    """Atomically write rows to a Snappy-compressed Parquet file with the given schema."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -55,6 +57,7 @@ def write_parquet(rows: list[dict], schema: pa.Schema, path: str | Path) -> None
 
 
 def validate_rows(elements: list[dict], hierarchy: list[dict], bibtex: list[dict]) -> list[str]:
+    """Validate structural, key, and graph invariants on in-memory M2 table rows."""
     errors = []
     store = {row["element_id"]: row for row in elements}
     if len(store) != len(elements):

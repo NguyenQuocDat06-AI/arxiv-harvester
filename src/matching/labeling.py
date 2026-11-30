@@ -34,6 +34,8 @@ _ARXIV_ID_KEY_RE = re.compile(r"^(\d{4})\.(\d{4,5})(?:v\d+)?$")
 
 @dataclass(frozen=True)
 class BibEntry:
+    """Bản ghi mục BibTeX kèm tiêu đề, tập từ, tác giả và arXiv ID đã chuẩn hóa."""
+
     arxiv_id: str
     citation_key: str
     entry_type: str
@@ -51,6 +53,8 @@ class BibEntry:
 
 @dataclass(frozen=True)
 class RefCandidate:
+    """Ứng viên tài liệu tham khảo arXiv đã crawl kèm thông tin chuẩn hóa để so khớp."""
+
     arxiv_id: str
     ref_arxiv_id: str
     ref_title: str
@@ -64,6 +68,8 @@ class RefCandidate:
 
 @dataclass(frozen=True)
 class LabeledEntry:
+    """Mục BibTeX đã gán nhãn groundtruth, nguồn nhãn, thành viên và tập chia train/valid/test."""
+
     arxiv_id: str
     member_id: str
     citation_key: str
@@ -88,6 +94,7 @@ def assign_member_id(arxiv_id: str) -> str:
 
 
 def prepare_bib_entry(row: dict[str, Any]) -> BibEntry:
+    """Chuyển một dòng dữ liệu BibTeX thô thành đối tượng BibEntry đã chuẩn hóa."""
     title = str(row.get("title") or "").strip()
     authors = [str(a) for a in (row.get("authors") or []) if a]
     doi = str(row.get("doi") or "").strip()
@@ -112,6 +119,7 @@ def prepare_bib_entry(row: dict[str, Any]) -> BibEntry:
 
 
 def prepare_ref_candidate(row: dict[str, Any]) -> RefCandidate:
+    """Chuyển một dòng reference đã crawl thành đối tượng RefCandidate đã chuẩn hóa."""
     title = str(row.get("ref_title") or "").strip()
     authors = [str(a) for a in (row.get("ref_authors") or []) if a]
     return RefCandidate(

@@ -30,6 +30,7 @@ merge_publications = importlib.import_module(_crawler + ".records").merge_public
 
 
 def file_hash(path: Path) -> str:
+    """Compute the SHA-256 hex digest of a file."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -38,6 +39,7 @@ def file_hash(path: Path) -> str:
 
 
 def raw_root(raw_dir: Path, paper_id: str, member: str | None = None) -> Path:
+    """Resolve the raw source root directory containing unzipped files for a paper."""
     if member and (raw_dir / member / "unzipped").exists():
         return raw_dir / member
     if (raw_dir / "unzipped").exists():
@@ -49,6 +51,7 @@ def raw_root(raw_dir: Path, paper_id: str, member: str | None = None) -> Path:
 
 
 def load_root_overrides(path: str | None) -> dict:
+    """Load and validate optional per-paper or per-version TeX root overrides."""
     if path is None:
         return {}
     overrides = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -71,6 +74,7 @@ def load_root_overrides(path: str | None) -> dict:
 
 
 def fingerprint(paper: dict, raw: Path, code_hash: str, preferred_root: str | dict | None) -> str:
+    """Compute a content and code fingerprint for caching a publication's parse output."""
     digest = hashlib.sha256(json.dumps({"paper": paper, "code_hash": code_hash, "preferred_root": preferred_root}, sort_keys=True, default=str).encode())
     for version in paper.get("versions") or []:
         directory = raw / "unzipped" / paper["id"].replace("/", "_") / version["version"]
@@ -85,6 +89,7 @@ def fingerprint(paper: dict, raw: Path, code_hash: str, preferred_root: str | di
 
 
 def process_publication(paper: dict, raw: Path, preferred_root: str | dict | None = None) -> dict:
+    """Parse, unify, deduplicate, and validate all versions of a single publication."""
     identifier = paper["id"]
     trees, entries, manifests, gathering = {}, [], [], {}
     if not paper.get("versions"):
@@ -146,6 +151,7 @@ def process_publication(paper: dict, raw: Path, preferred_root: str | dict | Non
 def run(publications: str, raw_dir: str, output_dir: str, resume=False, limit: int | None = None,
         preferred_root: str | None = None, sample_interval_sec: float = 0.5,
         root_overrides: str | None = None, min_free_gb: float = 4.0) -> dict:
+    """Run the resumable Milestone 2 parsing pipeline across all input publications."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
     if not math.isfinite(min_free_gb) or min_free_gb < 0:
@@ -280,6 +286,7 @@ def run(publications: str, raw_dir: str, output_dir: str, resume=False, limit: i
 
 
 def main(argv=None):
+    """CLI entry point for running the Milestone 2 parsing pipeline."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publications", required=True)
     parser.add_argument("--raw-dir", required=True)

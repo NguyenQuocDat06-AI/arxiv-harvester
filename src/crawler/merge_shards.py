@@ -38,6 +38,7 @@ def _normalize_title_for_dedup(title: str | None) -> str:
 
 
 def _clean_base_id(raw_id: str | None) -> str | None:
+    """Strip whitespace and trailing version suffix from an arXiv ID."""
     if not raw_id:
         return None
     s = str(raw_id).strip()
@@ -82,6 +83,7 @@ def _check_id_coverage(
 
         # Đưa YYYY-MM hoặc YYMM về dạng YYMM
         def to_yymm(m: str) -> str:
+            """Convert a YYYY-MM or YYMM month string into four-digit YYMM form."""
             clean = str(m).replace("-", "").strip()
             return clean[2:] if len(clean) == 6 else clean[-4:]
 

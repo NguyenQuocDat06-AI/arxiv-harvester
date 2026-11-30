@@ -7,6 +7,7 @@ from .normalize import normalize
 
 
 def deduplicate(paper_id: str, trees: dict[int, Hierarchy], mappings: dict[int, dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Deduplicate normalized nodes and edges across versions of a publication."""
     lookup, elements, edges, occurrences = {}, [], set(), []
     prefix = paper_id.replace("/", "_").replace(".", "-")
     for version, tree in sorted(trees.items()):

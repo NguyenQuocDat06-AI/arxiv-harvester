@@ -6,6 +6,8 @@ import re
 
 @dataclass
 class Command:
+    """Represent a scanned TeX command with its span, arguments, and options."""
+
     name: str
     start: int
     end: int
@@ -15,6 +17,7 @@ class Command:
 
 
 def group(text: str, start: int, opening="{", closing="}") -> tuple[str, int]:
+    """Extract the balanced content of a delimited TeX group and its end offset."""
     if start >= len(text) or text[start] != opening:
         raise ValueError("Expected balanced group")
     depth, index = 1, start + 1
@@ -58,13 +61,23 @@ _ARG_COUNTS = {
 }
 _SENT_PATTERNS = (
     (re.compile(r"https?://[^\s{}<>]+", flags=re.I), True),
-    (re.compile(r"\b(?:e\.g\.|i\.e\.|et\s+al\.|Fig\.|Eq\.|Dr\.|Mr\.|Ms\.|Prof\.|etc\.)", flags=re.I), False),
+    (
+        re.compile(
+            r"\b(?:e\.g\.|i\.e\.|w\.r\.t\.|wrt\.|cf\.|vs\.|et\s+al\.|"
+            r"Figs?\.|Eqs?\.|Secs?\.|Sect\.|Ch\.|Chap\.|Tabs?\.|Refs?\.|"
+            r"Thm\.|Lem\.|Prop\.|Cor\.|Def\.|App\.|Alg\.|No\.|Vol\.|pp\.|"
+            r"ca\.|resp\.|approx\.|Dr\.|Mr\.|Ms\.|Prof\.|etc\.)",
+            flags=re.I,
+        ),
+        False,
+    ),
     (re.compile(r"(?<=\d)\.(?=\d)"), False),
     (re.compile(r"\b[A-Z]\.(?=\s*[A-Z])"), False),
 )
 
 
 def literal_end(text: str, start: int) -> int | None:
+    """Return the end offset of a verbatim command or environment, or None."""
     match = _VERB_RE.match(text, start)
     if match:
         delimiter = match.group(1)
@@ -79,6 +92,7 @@ def literal_end(text: str, start: int) -> int | None:
 
 
 def strip_comments(text: str) -> str:
+    """Blank out TeX comments while preserving escaped percents and verbatim blocks."""
     if "%" not in text:
         return text
     output, index, length = [], 0, len(text)
@@ -107,6 +121,7 @@ def strip_comments(text: str) -> str:
 
 
 def command_at(text: str, start: int) -> Command | None:
+    """Parse a TeX command and its options and arguments starting at `start`."""
     match = _CMD_RE.match(text, start)
     if not match:
         return None
@@ -136,6 +151,7 @@ def command_at(text: str, start: int) -> Command | None:
 
 
 def commands(text: str, start: int = 0):
+    """Yield parsed TeX Command objects found in `text` starting from `start`."""
     index = start
     while True:
         pos = text.find("\\", index)
@@ -154,6 +170,7 @@ def commands(text: str, start: int = 0):
 
 
 def environment_end(text: str, start: int, name: str) -> tuple[int, int]:
+    """Find the closing \\end{name} span matching an already-opened environment."""
     depth = 1
     for command in commands(text, start=start):
         if command.args and command.args[0] == name:
@@ -190,6 +207,7 @@ def simple_math_aliases(text: str) -> dict[str, list[str]]:
 
 
 def math_at(text: str, start: int, aliases: dict | None = None) -> tuple[int, str, bool] | None:
+    """Parse an inline or display math span at `start`, returning (end, body, is_block)."""
     if start >= len(text) or text[start] not in ("$", "\\"):
         return None
     if aliases and text[start] == "\\":
@@ -223,6 +241,7 @@ def math_at(text: str, start: int, aliases: dict | None = None) -> tuple[int, st
 
 
 def sentences(text: str) -> list[str]:
+    """Split TeX prose into sentences without breaking math, commands, or abbreviations."""
     protected = [False] * len(text)
     index = 0
     while index < len(text):

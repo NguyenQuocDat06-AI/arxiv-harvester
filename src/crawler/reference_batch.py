@@ -18,6 +18,7 @@ class BatchReferences(dict):
 
 
 def _result(source_id: str, body: dict) -> s2.ReferenceResult:
+    """Convert a Semantic Scholar batch paper payload into a ReferenceResult."""
     raw, count = body.get("references"), body.get("referenceCount")
     if (not isinstance(raw, list) or not isinstance(count, int) or isinstance(count, bool)
             or count < 0 or (count == 0 and raw)):
@@ -32,6 +33,7 @@ def _result(source_id: str, body: dict) -> s2.ReferenceResult:
 
 def scrape_references_batch(arxiv_ids: list[str], rate_limit_sec: float = 5.0,
                              batch_size: int = 50) -> BatchReferences:
+    """Fetch references from Semantic Scholar in bounded batch POST requests."""
     if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 500:
         raise ValueError("S2 batch_size must be between 1 and 500")
     if not math.isfinite(rate_limit_sec) or rate_limit_sec < 0:
@@ -40,6 +42,7 @@ def scrape_references_batch(arxiv_ids: list[str], rate_limit_sec: float = 5.0,
     results = BatchReferences()
 
     def fetch(group):
+        """Fetch one batch group, splitting recursively if the response exceeds size limits."""
         before = s2.get_request_stats()
         try:
             body = s2._get_json(s2._API_BASE + "/batch", {"fields": s2._PAPER_FIELDS},

@@ -42,6 +42,7 @@ from .model import _group_sizes_from_sorted_queries, compute_ranking_metrics, ra
 
 
 def _collect_table_files(data_roots: list[Path], table_name: str) -> list[Path]:
+    """Thu thập và loại trùng đường dẫn các file Parquet của bảng `table_name` từ các thư mục nguồn."""
     files: list[Path] = []
     for root in data_roots:
         for candidate in (root / "data" / table_name, root / table_name):
@@ -377,6 +378,7 @@ def _train_eval_single_model(
     seed: int = 42,
     feat_indices: list[int] | None = None,
 ) -> tuple[np.ndarray, np.ndarray | None]:
+    """Huấn luyện và dự đoán điểm xếp hạng cho một mô hình đơn lẻ (tùy chọn lọc cột đặc trưng)."""
     if feat_indices is not None:
         X_tr_use = X_tr[:, feat_indices]
         X_ev_use = X_ev[:, feat_indices]
@@ -590,6 +592,7 @@ def run_stress_test_and_manual_cv(
                 fold_metrics_by_abl[abl_name].append(compute_ranking_metrics(df_a))
 
         def _agg(folds: list[dict[str, float]]) -> dict[str, float]:
+            """Tổng hợp trung bình và độ lệch chuẩn các chỉ số đánh giá qua các fold CV."""
             return {
                 "mrr_at_5_mean": round(float(np.mean([f["mrr_at_5"] for f in folds])), 4),
                 "mrr_at_5_std": round(float(np.std([f["mrr_at_5"] for f in folds])), 4),
@@ -712,6 +715,7 @@ def run_full_feature_eda(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Điểm vào CLI để chạy phân tích EDA đặc trưng, stress-test và kiểm định chéo 5-fold cho M3."""
     parser = argparse.ArgumentParser(
         description="Run quantitative feature justification EDA, stress-test ablation, and 5-fold manual CV for M3.",
     )

@@ -12,6 +12,7 @@ import psutil
 import pyarrow as pa
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 from .features import (
@@ -38,6 +39,7 @@ PREDICTIONS_SCHEMA = pa.schema([
 
 
 def _rss_mb() -> float:
+    """Trả về dung lượng RAM RSS hiện tại của tiến trình tính theo MiB."""
     return psutil.Process().memory_info().rss / (1024 ** 2)
 
 
@@ -47,8 +49,9 @@ def rank_top5_from_scores(
     cand_ref_ids: list[str],
     scores: np.ndarray,
     empty_pool_entries: list[LabeledEntry] | None = None,
+    tie_breakers: np.ndarray | None = None,
 ) -> pd.DataFrame:
-    """Gom cặp ứng viên (đã sắp liên tục theo query_id) thành top-5 cand_1..cand_5."""
+    """Gom cặp ứng viên (đã sắp liên tục theo query_id) thành top-5 cand_1..cand_5 (hỗ trợ hậu xử lý phá hòa ngữ cảnh M2)."""
     rows: list[dict[str, Any]] = []
     n_total = len(query_ids)
     start = 0
@@ -59,13 +62,17 @@ def rank_top5_from_scores(
             end += 1
 
         arxiv_id, partition, label_source, citation_key, gt_id = query_meta[qid]
-        sub_scores = scores[start:end]
         k = min(5, end - start)
-        # Lấy top-k nhanh theo thứ tự giảm dần score, phá hòa bằng ref_arxiv_id tăng dần
-        order = sorted(
-            range(start, end),
-            key=lambda idx: (-float(scores[idx]), cand_ref_ids[idx]),
-        )
+        if tie_breakers is not None:
+            order = sorted(
+                range(start, end),
+                key=lambda idx: (-round(float(scores[idx]), 7), -float(tie_breakers[idx]), cand_ref_ids[idx]),
+            )
+        else:
+            order = sorted(
+                range(start, end),
+                key=lambda idx: (-float(scores[idx]), cand_ref_ids[idx]),
+            )
         top5 = [cand_ref_ids[idx] for idx in order[:k]]
         while len(top5) < 5:
             top5.append(None)
@@ -105,7 +112,12 @@ def rank_top5_from_scores(
 
 
 def compute_ranking_metrics(df_preds: pd.DataFrame) -> dict[str, float | int]:
-    """Tính chính xác MRR@5 (theo công thức đề trên toàn tập |Q|), Recall@1 và Recall@5."""
+    """Tính MRR@5, Recall@1 và Recall@5 từ bảng dự đoán `df_preds`.
+
+    `mrr_at_5` chia tổng reciprocal rank cho toàn bộ số dòng |Q| trong `df_preds` (gán 0 cho
+    các mục có `groundtruth_arxiv_id` rỗng/null), còn `mrr_at_5_positive_only` tính MRR@5 chỉ
+    trên các cặp đã khớp có `groundtruth_arxiv_id` hợp lệ (theo Milestone 3 QA #4).
+    """
     n = len(df_preds)
     if n == 0:
         return {
@@ -146,6 +158,7 @@ def compute_ranking_metrics(df_preds: pd.DataFrame) -> dict[str, float | int]:
 
 
 def _evaluate_split_breakdown(df_preds: pd.DataFrame) -> dict[str, dict[str, float | int]]:
+    """Tính các chỉ số xếp hạng chi tiết theo từng tập train/valid/test và nguồn nhãn manual/auto."""
     out: dict[str, dict[str, float | int]] = {}
     for part in ("train", "valid", "test"):
         sub = df_preds[df_preds["partition"] == part]
@@ -160,6 +173,7 @@ def _evaluate_split_breakdown(df_preds: pd.DataFrame) -> dict[str, dict[str, flo
 
 
 def _group_sizes_from_sorted_queries(query_ids: np.ndarray) -> list[int]:
+    """Tính danh sách kích thước nhóm ứng viên cho từng query từ mảng `query_ids` đã sắp xếp."""
     if len(query_ids) == 0:
         return []
     _, counts = np.unique(query_ids, return_counts=True)
@@ -167,6 +181,7 @@ def _group_sizes_from_sorted_queries(query_ids: np.ndarray) -> list[int]:
 
 
 def _predict_in_chunks(model_fn, X: np.ndarray, chunk_size: int = 250_000) -> np.ndarray:
+    """Chạy hàm dự đoán `model_fn` theo từng lô (chunk) trên `X` để giới hạn bộ nhớ đỉnh."""
     out = np.empty(len(X), dtype=np.float32)
     for s in range(0, len(X), chunk_size):
         e = min(len(X), s + chunk_size)
@@ -238,6 +253,7 @@ def _fit_and_score_model(
             min_child_samples=20,
             subsample=0.85,
             colsample_bytree=0.85,
+            importance_type="gain",
             random_state=seed,
             n_jobs=2,
             verbose=-1,
@@ -296,6 +312,9 @@ def run_matching_models(
     best_preds_df: pd.DataFrame | None = None
     lgb_importance: np.ndarray | None = None
 
+    # Hậu xử lý phá hòa (post-processing tie-breaker) tận dụng ngữ cảnh câu trích dẫn M2 & citation_key
+    tie_breakers = (X[:, 23] + 0.5 * X[:, 24] + 0.25 * X[:, 16]).astype(np.float32)
+
     for name in model_names:
         t0 = time.perf_counter()
         scores, imp = _fit_and_score_model(
@@ -309,7 +328,7 @@ def run_matching_models(
             groups_valid=g_va,
             seed=seed,
         )
-        preds_df = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores, empty_pool_entries)
+        preds_df = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores, empty_pool_entries, tie_breakers=tie_breakers)
         metrics = _evaluate_split_breakdown(preds_df)
         model_results[name] = metrics
         if name == "lightgbm_ranker" and imp is not None:
@@ -329,19 +348,35 @@ def run_matching_models(
         del scores
         gc.collect()
 
+    inverted_features = {
+        "author_count_diff",
+        "year_abs_diff",
+        "title_tfidf_margin_to_best",
+        "author_jaccard_margin_to_best",
+    }
     importance_rows: list[dict[str, Any]] = []
     if lgb_importance is not None:
         total_imp = float(lgb_importance.sum()) or 1.0
+        has_both_classes = len(np.unique(y_tr)) >= 2
         for fname, val in sorted(zip(FEATURE_NAMES, lgb_importance), key=lambda kv: kv[1], reverse=True):
+            f_idx = FEATURE_NAMES.index(fname)
             group = (
                 "m2_hierarchy_context" if fname in HIERARCHY_CONTEXT_FEATURES
                 else ("pool_relative" if fname in POOL_RELATIVE_FEATURES else "base_metadata")
             )
+            auc_val = 0.5
+            if has_both_classes:
+                col_scores = -X_tr[:, f_idx] if fname in inverted_features else X_tr[:, f_idx]
+                try:
+                    auc_val = round(float(roc_auc_score(y_tr, col_scores)), 4)
+                except Exception:
+                    auc_val = 0.5
             importance_rows.append({
                 "feature": fname,
                 "group": group,
-                "importance_raw": float(val),
+                "importance_raw": round(float(val), 4),
                 "importance_share": round(float(val) / total_imp, 6),
+                "train_roc_auc": auc_val,
             })
 
     # Ablation Study trên kiến trúc LightGBM Ranker
@@ -370,7 +405,7 @@ def run_matching_models(
             groups_valid=g_va,
             seed=seed,
         )
-        df_abl = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores_abl, empty_pool_entries)
+        df_abl = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores_abl, empty_pool_entries, tie_breakers=tie_breakers)
         ablation_results[abl_name] = {
             "n_features": len(cols),
             "metrics": _evaluate_split_breakdown(df_abl),

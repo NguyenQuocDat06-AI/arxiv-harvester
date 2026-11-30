@@ -7,15 +7,18 @@ BEST_FIELDS = ("reference_status", "reference_source", "expected_count", "receiv
 
 
 def retry_remaining(observation, now=None):
+    """Return non-negative seconds remaining until the scheduled reference retry time."""
     return max(0.0, (observation.get("reference_retry_at") or 0.0) - (time.time() if now is None else now))
 
 
 def needs_individual(observation):
+    """Return whether an observation requires an individual reference lookup."""
     return bool(observation.get("lookup_required") or observation.get("provider_data_error")
                 or observation.get("reference_status") in {"partial", "unavailable"})
 
 
 def preserve_evidence(previous, current, recheck_sec=21600.0):
+    """Merge attempt diagnostics while preserving stronger prior reference evidence."""
     result = dict(current)
     result.update(last_attempt_status=current["reference_status"],
                   last_attempt_error=current.get("error_message"), last_attempt_at=current.get("updated_at"))

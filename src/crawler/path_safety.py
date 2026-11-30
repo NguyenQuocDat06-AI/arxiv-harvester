@@ -3,6 +3,7 @@ from pathlib import PurePath, PureWindowsPath
 
 
 def _comparison_path(path: PurePath) -> PurePath:
+    """Normalize Windows extended-length path prefixes for relative containment checks."""
     if not isinstance(path, PureWindowsPath):
         return path
     text = str(path)

@@ -1,3 +1,4 @@
+"""Normalize arXiv months, locate monthly sequence bounds, and iterate assigned IDs."""
 import re
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ def _is_absent(res, paper_id: str) -> bool:
 
 
 def _probe(paper_id, rate_limit_sec):
+    """Query Atom metadata for one paper ID and confirm absence via OAI-PMH when needed."""
     result = discover_metadata_batch([paper_id], rate_limit_sec=rate_limit_sec)
     reason = getattr(result, "failed_ids", {}).get(paper_id, "")
     if paper_id not in result.records_by_id and reason == "ID absent from feed; existence not confirmed":

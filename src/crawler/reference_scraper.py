@@ -107,6 +107,7 @@ class ReferenceResult(list):
         lookup_required: bool = False,
         provider_data_error: bool = False,
     ) -> None:
+        """Initialize a ReferenceResult with status, counts, and request diagnostics."""
         super().__init__(records or [])
         self.status = status
         self.source = source
@@ -124,6 +125,7 @@ class ReferenceResult(list):
 
 
     def __repr__(self) -> str:
+        """Return a concise summary representation of the ReferenceResult."""
         return (
             f"ReferenceResult(len={len(self)}, status={self.status!r}, "
             f"source={self.source!r}, expected={self.expected_count}, received={self.received_count})"
@@ -133,6 +135,7 @@ class ReferenceResult(list):
 class ReferencePageList(list):
     """Raw API rows with pagination evidence."""
     def __init__(self, rows, exhausted=True, error=None):
+        """Initialize a page list with pagination completion status and optional error."""
         super().__init__(rows)
         self.pagination_exhausted = exhausted
         self.error_message = error
@@ -200,6 +203,7 @@ _request_stats: dict = _new_request_stats()
 
 
 def _count_request(key: str, method: str = "GET") -> None:
+    """Record one outgoing request in the module request statistics."""
     _request_stats["requests"] += 1
     _request_stats["by_status"][key] = _request_stats["by_status"].get(key, 0) + 1
     _request_stats["by_method"][method] = _request_stats["by_method"].get(method, 0) + 1
@@ -358,6 +362,7 @@ def _normalize_doi(value: object) -> str | None:
 
 
 def _trim_trailing_punctuation(text: str) -> str:
+    """Strip trailing sentence punctuation and unmatched closing parentheses."""
     text = text.rstrip(".,;:")
     while text.endswith(")") and text.count(")") > text.count("("):
         text = text[:-1].rstrip(".,;:")
@@ -365,11 +370,13 @@ def _trim_trailing_punctuation(text: str) -> str:
 
 
 def _find_arxiv_id(text: str) -> str | None:
+    """Extract the first arXiv identifier found in raw citation text."""
     match = _ARXIV_IN_TEXT_RE.search(text)
     return match.group(1) if match else None
 
 
 def _find_doi(text: str) -> str | None:
+    """Extract and normalize the first DOI found in raw citation text."""
     match = _DOI_IN_TEXT_RE.search(text)
     if match is None:
         return None
@@ -377,6 +384,7 @@ def _find_doi(text: str) -> str | None:
 
 
 def _validate_source_id(arxiv_id: object) -> str:
+    """Validate and normalize a citing paper's arXiv identifier."""
     if not isinstance(arxiv_id, str):
         raise TypeError(f"arxiv_id phải là chuỗi, nhận {type(arxiv_id).__name__}")
     normalized = _normalize_arxiv_id(arxiv_id)
@@ -389,6 +397,7 @@ def _validate_source_id(arxiv_id: object) -> str:
 
 
 def _get_session() -> requests.Session:
+    """Return the lazily initialized module HTTP session."""
     global _session
     if _session is None:
         _session = requests.Session()
@@ -396,6 +405,7 @@ def _get_session() -> requests.Session:
 
 
 def _api_headers() -> dict[str, str]:
+    """Build Semantic Scholar API request headers from environment or .env."""
     key = os.environ.get("S2_API_KEY")
     if key is None:
         env_path = Path(__file__).resolve().parents[2] / ".env"
@@ -414,6 +424,7 @@ def _wait_for_rate_limit(rate_limit_sec: float) -> None:
 
 
 def _parse_retry_after(value: str | None) -> float | None:
+    """Parse a Retry-After header value into wait seconds, or None if invalid."""
     try:
         seconds = float(value)
     except (TypeError, ValueError):
@@ -428,6 +439,7 @@ def _parse_retry_after(value: str | None) -> float | None:
 
 
 def _backoff_seconds(attempt: int, retry_after: float | None) -> float:
+    """Compute retry wait seconds from Retry-After or jittered exponential backoff."""
     if retry_after is not None:
         return retry_after
     delay = _BACKOFF_BASE_SEC * (2 ** (attempt - 1))
@@ -436,12 +448,14 @@ def _backoff_seconds(attempt: int, retry_after: float | None) -> float:
 
 
 def reference_cooldown_remaining() -> float:
+    """Return remaining Semantic Scholar cooldown seconds across local and shared state."""
     return max(0.0, _cooldown_until-time.monotonic(),
                rate_limiter.policy.snapshot("semantic_scholar")["remaining_sec"])
 
 
 def _get_json(url: str, params: dict, source_id: str, rate_limit_sec: float,
               method: str = "GET", json_body: dict | None = None) -> object:
+    """Execute a rate-limited Semantic Scholar request with retries, cooldowns, and JSON decoding."""
     global _cooldown_until
     remaining = _cooldown_until - time.monotonic()
     if _MAX_ATTEMPTS == 1:
@@ -543,6 +557,7 @@ def _get_json(url: str, params: dict, source_id: str, rate_limit_sec: float,
 
 
 def _decode_json(response: requests.Response, source_id: str) -> object:
+    """Decode a Semantic Scholar HTTP response body as JSON."""
     try:
         return response.json()
     except ValueError as exc:
@@ -671,16 +686,19 @@ def _make_record(
 
 
 def _clean_text(value: object) -> str | None:
+    """Return a non-blank string value unchanged, or None otherwise."""
     return value if isinstance(value, str) and value.strip() else None
 
 
 def _s2_author_names(authors: object) -> list[str]:
+    """Extract non-empty author names from a Semantic Scholar authors list."""
     if not isinstance(authors, list):
         return []
     return [a["name"] for a in authors if isinstance(a, dict) and _clean_text(a.get("name"))]
 
 
 def _record_from_s2(source_id: str, ref: object) -> dict:
+    """Convert a Semantic Scholar reference payload into a normalized reference record."""
     if not isinstance(ref, dict):
         raise ReferenceScrapeError(f"S2 trả một mục trích dẫn không phải object cho bài {source_id}")
     external_ids = ref.get("externalIds")
@@ -705,6 +723,7 @@ def _record_from_s2(source_id: str, ref: object) -> dict:
 
 
 def _normalize_title(title: str | None) -> str:
+    """Normalize a reference title for approximate deduplication matching."""
     if not title:
         return ""
     folded = unicodedata.normalize("NFKC", title).casefold()
@@ -712,6 +731,7 @@ def _normalize_title(title: str | None) -> str:
 
 
 def _dedupe_key(record: dict) -> tuple | None:
+    """Return a deduplication key tuple for a reference record, or None."""
     if record["ref_arxiv_id"]:
         return ("arxiv", record["ref_arxiv_id"])
     if record["ref_s2_id"]:
@@ -721,6 +741,7 @@ def _dedupe_key(record: dict) -> tuple | None:
 
 
 def _dedupe(records: list[dict]) -> list[dict]:
+    """Deduplicate reference records while preserving order."""
     seen: set[tuple] = set()
     unique = []
     for record in records:
@@ -794,6 +815,7 @@ def _read_local_references(source_id: str, unzipped_paper_dir: str | None) -> li
 
 
 def _read_text(path: Path) -> str:
+    """Read a local TeX/BibTeX file using UTF-8 with Latin-1 fallback."""
     try:
         data = path.read_bytes()
     except OSError as exc:
@@ -805,6 +827,7 @@ def _read_text(path: Path) -> str:
 
 
 def _find_closing_brace(text: str, open_index: int) -> int:
+    """Find the index of the matching closing brace starting from open_index."""
     depth = 0
     for match in _BRACE_RE.finditer(text, open_index):
         depth += 1 if match.group() == "{" else -1
@@ -814,6 +837,7 @@ def _find_closing_brace(text: str, open_index: int) -> int:
 
 
 def _split_bib_entries(text: str) -> Iterator[tuple[str, str]]:
+    """Yield lowercase entry types and raw text for each BibTeX entry."""
     starts = [m.start() for m in _BIB_LINE_START_RE.finditer(text)]
     for i, start in enumerate(starts):
         chunk = text[start : starts[i + 1] if i + 1 < len(starts) else len(text)]
@@ -830,6 +854,7 @@ def _split_bib_entries(text: str) -> Iterator[tuple[str, str]]:
 
 
 def _read_bib_value(text: str, pos: int) -> tuple[str | None, int]:
+    """Parse one braced, quoted, or numeric BibTeX field value starting at pos."""
     if pos >= len(text):
         return None, pos
     char = text[pos]
@@ -856,6 +881,7 @@ def _read_bib_value(text: str, pos: int) -> tuple[str | None, int]:
 
 
 def _parse_bib_fields(text: str) -> dict[str, str]:
+    """Parse lowercase field name-to-value pairs from a BibTeX entry body."""
     fields: dict[str, str] = {}
     pos = 0
     while True:
@@ -868,10 +894,12 @@ def _parse_bib_fields(text: str) -> dict[str, str]:
 
 
 def _collapse_spaces(value: str | None) -> str | None:
+    """Collapse consecutive whitespace in a string, returning None if empty."""
     return " ".join(value.split()) or None if value else None
 
 
 def _bib_authors(value: str | None) -> list[str]:
+    """Split a BibTeX author field into individual author names."""
     if not value:
         return []
     pieces, depth, start = [], 0, 0
@@ -890,6 +918,7 @@ def _bib_authors(value: str | None) -> list[str]:
 
 
 def _bib_year(fields: dict[str, str]) -> int | None:
+    """Extract a four-digit publication year from BibTeX year or date fields."""
     for name in ("year", "date"):
         match = _BIB_YEAR_RE.match(fields.get(name, "").strip())
         if match:
@@ -898,6 +927,7 @@ def _bib_year(fields: dict[str, str]) -> int | None:
 
 
 def _bib_arxiv_id(fields: dict[str, str], raw: str) -> str | None:
+    """Extract and normalize an arXiv ID from BibTeX fields or raw entry text."""
     prefix = (fields.get("archiveprefix") or fields.get("eprinttype") or "").strip().lower()
     if prefix == "arxiv":
         found = _normalize_arxiv_id(fields.get("eprint"))
@@ -907,6 +937,7 @@ def _bib_arxiv_id(fields: dict[str, str], raw: str) -> str | None:
 
 
 def _record_from_bib_entry(source_id: str, raw: str) -> dict:
+    """Parse a raw BibTeX entry into a normalized reference record."""
     head = _BIB_HEAD_RE.match(raw)
     if head is None:
         return _make_record(source_id, _SOURCE_BIB, raw_citation=raw)
@@ -927,6 +958,7 @@ def _record_from_bib_entry(source_id: str, raw: str) -> dict:
 
 
 def _bib_entry_key(raw: str) -> str:
+    """Extract the citation key from a raw BibTeX entry."""
     head = _BIB_HEAD_RE.match(raw)
     if head is None:
         return ""
@@ -935,6 +967,7 @@ def _bib_entry_key(raw: str) -> str:
 
 
 def _bib_entries(source_id: str, text: str) -> list[tuple[str, dict]]:
+    """Parse citation-key and record pairs from BibTeX text, skipping directives."""
     return [
         (_bib_entry_key(raw), _record_from_bib_entry(source_id, raw))
         for kind, raw in _split_bib_entries(text)
@@ -943,6 +976,7 @@ def _bib_entries(source_id: str, text: str) -> list[tuple[str, dict]]:
 
 
 def _split_bbl_items(text: str) -> list[str]:
+    """Extract individual raw citation bodies from .bbl bibliography text."""
     marks = list(_BIBITEM_RE.finditer(text))
     items = []
     for i, mark in enumerate(marks):
@@ -958,6 +992,7 @@ def _split_bbl_items(text: str) -> list[str]:
 
 
 def _bbl_records(source_id: str, text: str) -> list[dict]:
+    """Parse .bbl bibliography items into normalized reference records."""
     return [
         _make_record(
             source_id,

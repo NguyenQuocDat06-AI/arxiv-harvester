@@ -17,8 +17,11 @@ RETRYABLE = frozenset({'pending', 'api_error', 'bib_pending', 'partial', 'unavai
 
 
 class ReferenceRetryQueue:
+    """Background retry scheduler for unresolved or transient reference lookups."""
+
     def __init__(self, executor, resolve, cooldown, batch_size, max_attempts,
                  journal, attempts=None, retry_delay=30.0, poll_interval=0.25):
+        """Initialize the retry queue, attempt tracking, and background worker thread."""
         self.executor, self.resolve, self.cooldown = executor, resolve, cooldown
         self.batch_size, self.max_attempts = batch_size, max_attempts
         self.journal = Path(journal)
@@ -32,9 +35,11 @@ class ReferenceRetryQueue:
         self.thread = threading.Thread(target=self._run, name='S2RetryScheduler', daemon=True)
 
     def start(self):
+        """Start the background retry scheduler thread."""
         self.thread.start()
 
     def add(self, item):
+        """Enqueue a retryable item if eligible and not already pending or active."""
         key, _, observation, _ = item
         with self.lock:
             if (self.stopping.is_set() or observation.get('reference_status') not in RETRYABLE
@@ -47,6 +52,7 @@ class ReferenceRetryQueue:
         return True
 
     def drain(self):
+        """Yield all completed retry results currently in the output queue."""
         while True:
             try:
                 yield self.completed.get_nowait()
@@ -54,21 +60,25 @@ class ReferenceRetryQueue:
                 return
 
     def stop(self):
+        """Signal the scheduler thread to stop and wait for it to exit."""
         self.stopping.set()
         self.wake.set()
         self.thread.join()
 
     def summary(self):
+        """Return a snapshot of retry counters and pending queue size."""
         with self.lock:
             return {**self.counters, 'pending': len(self.pending),
                     'max_attempts_per_paper': self.max_attempts}
 
     def _event(self, event, **fields):
+        """Append a timestamped event record to the retry JSONL journal."""
         row = {'time_utc': datetime.now(timezone.utc).isoformat(), 'event': event, **fields}
         with self.journal.open('a', encoding='utf-8') as stream:
             stream.write(json.dumps(row, ensure_ascii=False)+'\n')
 
     def _execute(self, items):
+        """Execute one batch retry via the resolver if not stopping or in cooldown."""
         # A fresh request may have extended cooldown while this batch was queued.
         if self.stopping.is_set() or self.cooldown() > 0:
             return None
@@ -82,6 +92,7 @@ class ReferenceRetryQueue:
         return result
 
     def _collect(self, future, items):
+        """Collect a completed batch future, update attempt state, and requeue retryable rows."""
         try:
             rows = future.result()
         except BaseException as error:
@@ -111,6 +122,7 @@ class ReferenceRetryQueue:
                 self.completed.put(row)
 
     def _run(self):
+        """Run the background scheduling loop until stopped."""
         future, items = None, []
         try:
             while not self.stopping.is_set():

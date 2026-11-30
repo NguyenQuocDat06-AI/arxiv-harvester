@@ -75,6 +75,7 @@ def _month_key(value: str) -> tuple[int, int]:
 
 
 def _positive_int(value: str) -> int:
+    """Parse an argparse string as a strictly positive integer."""
     try:
         number = int(value)
     except ValueError:
@@ -85,6 +86,7 @@ def _positive_int(value: str) -> int:
 
 
 def _non_negative_float(value: str) -> float:
+    """Parse an argparse string as a finite non-negative float."""
     try:
         number = float(value)
     except ValueError:
@@ -95,6 +97,7 @@ def _non_negative_float(value: str) -> float:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construct and return the CLI argument parser for the crawler."""
     parser = argparse.ArgumentParser(
         prog="python -m src.crawler.main",
         description="Thu thập metadata, mã nguồn và trích dẫn arXiv cho khoảng ID được giao.",
@@ -264,17 +267,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _batched(items: Iterable[str], size: int) -> Iterator[list[str]]:
+    """Yield successive lists of up to size items from an iterable."""
     iterator = iter(items)
     while batch := list(islice(iterator, size)):
         yield batch
 
 
 def _record_id(record: dict) -> str | None:
+    """Extract the version-stripped arXiv ID from a metadata or reference record."""
     value = record.get("id") or record.get("arxiv_id")
     return _VERSION_RE.sub("", str(value)) if value else None
 
 
 def _id_range(args: argparse.Namespace) -> dict:
+    """Build the assigned ID range dictionary from parsed CLI arguments."""
     return {
         "start_month": args.start_month,
         "start_id": args.start_id,
@@ -287,14 +293,17 @@ class Checkpoint:
     """Atomic batch journal retaining records across revisions."""
 
     def __init__(self, output_dir: str) -> None:
+        """Initialize checkpoint directory and state file paths under output_dir."""
         self.dir = os.path.join(output_dir, CHECKPOINT_DIRNAME)
         self.path = os.path.join(self.dir, STATE_FILENAME)
         self.state: dict = {}
 
     def exists(self) -> bool:
+        """Return whether the checkpoint state file exists on disk."""
         return os.path.exists(self.path)
 
     def init_new(self, member_id: str, id_range: dict) -> None:
+        """Initialize a fresh version-2 checkpoint state and persist it."""
         self.state = {"schema_version": 2, "member_id": member_id, "id_range": id_range,
                       "next_batch": 1, "parts": {"publications": [], "references": [], "statuses": []},
                       "done_ids": [], "confirmed_missing": [], "paper_states": {}, "failed": {}, "counts": {}}
@@ -302,6 +311,7 @@ class Checkpoint:
         self.save()
 
     def load(self, member_id: str, id_range: dict, backup_legacy: bool = True) -> None:
+        """Load and validate checkpoint state, backing up legacy schema and verifying parts."""
         with open(self.path, encoding="utf-8") as stream:
             self.state = json.load(stream)
         if self.state.get("member_id") != member_id or self.state.get("id_range") != id_range:
@@ -325,21 +335,25 @@ class Checkpoint:
         # Only journaled batches count as complete.
 
     def save(self) -> None:
+        """Atomically write the current checkpoint state dictionary to disk."""
         _write_json_atomic(self.path, self.state)
 
     def part_path(self, name: str) -> str:
+        """Validate a checkpoint Parquet part filename and return its full path."""
         if not isinstance(name, str) or os.path.basename(name) != name or "/" in name or "\\" in name or not name.endswith(".parquet"):
             raise ConfigError("Tên part không hợp lệ")
         return os.path.join(self.dir, name)
 
 
 def _read_parts(checkpoint: Checkpoint, kind: str) -> list[dict]:
+    """Read and concatenate all Parquet rows for a given checkpoint part kind."""
     import pyarrow.parquet as pq
     return [row for name in checkpoint.state["parts"].get(kind, [])
             for row in pq.ParquetFile(checkpoint.part_path(name)).read().to_pylist()]
 
 
 def _materialize(checkpoint: Checkpoint) -> tuple[dict, dict, dict]:
+    """Replay journaled checkpoint parts in batch order into publications, references, and observations."""
     import pyarrow.parquet as pq
     publications, references, observations = {}, {}, {}
     events = {}
@@ -354,6 +368,7 @@ def _materialize(checkpoint: Checkpoint) -> tuple[dict, dict, dict]:
     for batch in sorted(events):
         event = events[batch]
         def read(kind):
+            """Read Parquet rows for kind from the current batch event if present."""
             return pq.ParquetFile(checkpoint.part_path(event[kind])).read().to_pylist() if kind in event else []
         for row in read("publications"):
             paper_id = base_id(row)
@@ -372,6 +387,7 @@ def _materialize(checkpoint: Checkpoint) -> tuple[dict, dict, dict]:
 
 def _version_reusable(paper_id: str, version: dict, unzipped_dir: str,
                       session_cache: dict | None = None) -> bool:
+    """Check whether a paper version's extracted source is already verified on disk."""
     v_tag = str(version.get("version") or "")
     if not re.fullmatch(r"v[1-9]\d*", v_tag):
         return False
@@ -388,6 +404,7 @@ def _version_reusable(paper_id: str, version: dict, unzipped_dir: str,
 def _download_paper_sources(arxiv_id: str, args: argparse.Namespace, profiler: ResourceProfiler,
                             sources_dir: str, unzipped_dir: str,
                             paper_record: dict | None = None) -> tuple[dict, dict]:
+    """Download and stage sources for all unverified versions of a paper."""
     paper = paper_record if paper_record is not None else {"id": arxiv_id}
     dry_run = getattr(args, "dry_run", False)
     versions = paper.get("versions") or []
@@ -480,6 +497,7 @@ def _download_paper_sources(arxiv_id: str, args: argparse.Namespace, profiler: R
 
 def _finalize_paper_extractions(download: dict, paper_meta: dict, unzipped_dir: str,
                                 session_cache: dict | None = None, profiler: ResourceProfiler | None = None) -> None:
+    """Wait on async source extraction futures and update paper source statuses and sizes."""
     arxiv_id = paper_meta.get("id") or paper_meta.get("arxiv_id", "")
     versions = paper_meta.get("versions") or []
     has_extracting = False
@@ -529,6 +547,7 @@ def _resolve_paper_references(arxiv_id: str, args: argparse.Namespace, profiler:
                               unzipped_dir: str, previous_references: list | None = None,
                               previous_observation: dict | None = None,
                               prefetched_references: ReferenceResult | None = None) -> tuple[dict, list[dict]]:
+    """Resolve paper references using prefetched S2 results, local BibTeX fallback, or S2 API."""
     dry_run = getattr(args, "dry_run", False)
     old = previous_observation or {}
     if dry_run:
@@ -590,6 +609,7 @@ def _process_paper(arxiv_id: str, args: argparse.Namespace, profiler: ResourcePr
                    sources_dir: str, unzipped_dir: str, paper_record: dict | None = None,
                    previous_references: list | None = None, previous_observation: dict | None = None,
                    prefetched_references: ReferenceResult | None = None) -> tuple[dict, list[dict]]:
+    """Download paper sources, finalize extractions, and resolve references for a single paper."""
     summary, paper = _download_paper_sources(arxiv_id, args, profiler, sources_dir, unzipped_dir, paper_record)
     _finalize_paper_extractions(summary, paper, unzipped_dir, session_cache=getattr(args, "_session_cache", None), profiler=profiler)
     obs, refs = _resolve_paper_references(arxiv_id, args, profiler, unzipped_dir,
@@ -601,6 +621,7 @@ def _process_paper(arxiv_id: str, args: argparse.Namespace, profiler: ResourcePr
 
 
 def _summary(publications: dict, references: dict, observations: dict, missing: set, errors: dict) -> dict:
+    """Compute aggregate crawl counts and pending failure details across materialized tables."""
     completed = {key for key, paper in publications.items()
                  if sources_complete(paper) and observations.get(key, {}).get("reference_status") in REFERENCE_TERMINAL}
     failed = dict(errors)
@@ -620,6 +641,7 @@ def _summary(publications: dict, references: dict, observations: dict, missing: 
 
 def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoint: Checkpoint,
                  session_cache: dict | None = None, policy: Any = None, extra: dict | None = None) -> dict:
+    """Execute one crawl and recovery pass over assigned IDs with bounded parallelism and checkpoints."""
     pipeline_started = time.perf_counter()
     policy = policy or rate_limiter.policy
     extra = extra if extra is not None else getattr(args, "_extra", {})
@@ -724,6 +746,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
     extra["pipeline_max_inflight_observed"] = extra.get("pipeline_max_inflight_observed", 0)
 
     def fetch_references(keys):
+        """Fetch a Semantic Scholar reference batch while respecting the run budget."""
         if _run_time_left(args) <= 0:
             return ({key: ReferenceResult([], status="api_error", error_message="Run time budget reached") for key in keys},
                     0.0, len(keys))
@@ -733,6 +756,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         return result, time.perf_counter()-started, len(keys)
 
     def stage_b(key, download, paper, started, source_sec, discovery_sec):
+        """Await source extraction for a paper and build its stage timing metrics."""
         post_started = time.perf_counter()
         begin = time.perf_counter()
         _finalize_paper_extractions(download, paper, unzipped_dir, session_cache=cache, profiler=profiler)
@@ -749,6 +773,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         return key, paper, download, metric
 
     def resolve_references(items):
+        """Resolve a batch of queued papers by combining prefetched and per-paper lookups."""
         keys = [key for key, _, old, _ in items if old.get("reference_status") not in REFERENCE_TERMINAL
                 and retry_remaining(old) <= 0 and not needs_individual(old)]
         allocation = {}
@@ -787,6 +812,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         return result
 
     def apply_reference_result(key, obs, refs):
+        """Merge or replace a paper's resolved references and record its status update."""
         if obs["reference_update"] == "replace":
             references[key] = merge_references(refs)
             # A retry can replace Bib edges before the current part is flushed.
@@ -801,6 +827,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
             args._backup_dirty_ids.add(key)
 
     def collect_background_references():
+        """Drain completed background reference retry results into working state."""
         if background_retry is None:
             return
         for row in background_retry.drain():
@@ -814,6 +841,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
                         key, obs["reference_status"], len(refs))
 
     def retry_references(items):
+        """Re-fetch and re-resolve references for papers queued in background retry."""
         keys = [key for key, _, old, _ in items if retry_remaining(old) <= 0 and not needs_individual(old)]
         results, duration, count = fetch_references(keys) if keys and args.s2_batch_size > 1 else ({}, 0.0, len(keys))
         resolved = []
@@ -828,6 +856,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         return resolved
 
     def collect_references(wait=False):
+        """Collect finished reference batch futures, update metrics, and enqueue retries."""
         nonlocal reference_future, reference_items
         if reference_future is None or (not wait and not reference_future.done()):
             return
@@ -850,6 +879,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
                 background_retry.add((key, references.get(key), obs, publications[key]))
 
     def schedule_references(force=False):
+        """Submit queued papers to the S2 executor when batch threshold or force flag is met."""
         nonlocal reference_future, reference_items
         collect_background_references()
         collect_references()
@@ -866,6 +896,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         extra["reference_backlog_max"] = max(extra.get("reference_backlog_max", 0), len(reference_queue)+len(reference_items))
 
     def collect(wait_one=False, wait_all=False):
+        """Drain finished post-processing futures and queue completed papers for references."""
         nonlocal attempted_versions, reused_versions
         collected = 0
         while jobs:
@@ -897,6 +928,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         schedule_references()
 
     def flush():
+        """Write pending Parquet parts, update checkpoint state, record metrics, and trigger backup."""
         nonlocal errors, drive_future, last_checkpoint
         if drive_future is not None:
             drive_future.result()
@@ -934,6 +966,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
             if args._backup_papers >= args.backup_every_papers:
                 dirty = set(args._backup_dirty_ids)
                 def save_backup():
+                    """Save dirty paper IDs to Drive backup under the profiler phase."""
                     try:
                         with profiler.phase("drive_backup"):
                             backup.save(dirty)
@@ -953,6 +986,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
         last_checkpoint = time.perf_counter()
 
     def maybe_flush():
+        """Flush buffered batch data when count or time thresholds are reached and raise failures."""
         collect_background_references()
         if (batch_pubs or batch_status) and (max(len(batch_pubs), len(batch_metrics)) >= checkpoint_every or time.perf_counter()-last_checkpoint >= 30):
             flush()
@@ -1145,6 +1179,7 @@ def run_pipeline(args: argparse.Namespace, profiler: ResourceProfiler, checkpoin
 
 
 def _run_time_left(args):
+    """Return remaining seconds before the active run or S2 drain deadline."""
     deadline = getattr(args, "_run_deadline", float("inf"))
     if getattr(args, "_reference_recovery_ids", None) is not None:
         deadline = min(deadline, getattr(args, "_s2_drain_deadline", float("inf")))
@@ -1152,6 +1187,7 @@ def _run_time_left(args):
 
 
 def _budget_reason(args):
+    """Return the stop reason corresponding to the exhausted time budget."""
     if (getattr(args, "_reference_recovery_ids", None) is not None and
             getattr(args, "_s2_drain_deadline", float("inf")) < getattr(args, "_run_deadline", float("inf"))):
         return "s2_drain_budget_exhausted"
@@ -1159,12 +1195,14 @@ def _budget_reason(args):
 
 
 def _pause_for_budget(args, extra, reason):
+    """Mark the run as paused for time budget exhaustion and record the stop reason."""
     args._paused_time_budget = True
     extra["stop_reason"] = reason
     logger.info("Dừng theo ngân sách thời gian: %s; giữ checkpoint để resume", reason)
 
 
 def _wait_for_arxiv_inplace(args, profiler, policy, retry_after: float | None = None, extra: dict | None = None) -> None:
+    """Sleep in place through an arXiv cooldown without ending the active pipeline pass."""
     fallback_deadline = time.monotonic() + (retry_after or getattr(args, "_rate_retry_after", None) or 0.0)
     started = time.monotonic()
     try:
@@ -1194,6 +1232,7 @@ def _wait_for_arxiv_inplace(args, profiler, policy, retry_after: float | None = 
 
 
 def _wait_for_arxiv(args, profiler, policy, extra):
+    """Flush dirty Drive backups and wait out an arXiv rate-limit cooldown between passes."""
     backup = getattr(args, "_drive_backup", None)
     if backup and getattr(args, "_backup_dirty_ids", None):
         try:
@@ -1298,6 +1337,7 @@ def _prepare_reference_recovery(args, profiler, policy, cache, extra):
 
 
 def _run_with_rate_resume(args, profiler, checkpoint, policy, extra, session_cache: dict | None = None):
+    """Run pipeline passes across rate-limit resumes, deferred sweeps, and reference drain."""
     extra.update(auto_rate_limit_resumes=0, auto_rate_limit_wait_sec=0.0, pipeline_passes=0,
                  s2_recovery_passes=0, s2_recovery_wait_sec=0.0)
     first_pending = None
@@ -1402,6 +1442,7 @@ def _run_with_rate_resume(args, profiler, checkpoint, policy, extra, session_cac
 
 
 def _accumulate_paper_metrics(args, current, first_pending):
+    """Aggregate unique paper attempt metrics from paper_metrics.jsonl into current results."""
     path = Path(args._run_dir) / "paper_metrics.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
     unique = len({row["arxiv_id"] for row in rows})
@@ -1413,6 +1454,7 @@ def _accumulate_paper_metrics(args, current, first_pending):
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Configure logging and network state, then execute the crawler CLI entrypoint."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -1424,6 +1466,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _execute_main(args, policy):
+    """Initialize run directories, checkpoint, profiler, backups, and run the crawl session."""
     configure_request_policy(max_attempts=args.s2_max_attempts, cooldown_sec=args.s2_cooldown_sec)
     reset_request_stats()
     if args.dry_run:

@@ -1,6 +1,9 @@
+"""Custom exception hierarchy and compatibility aliases for the arXiv crawler."""
+
 class CrawlerError(Exception):
     """Base crawler error with affected IDs."""
     def __init__(self, message:str, failed_ids:list[str] | None = None) -> None:
+        """Initialize the base error with a message and optional failed paper IDs."""
         super().__init__(message)
         self.failed_ids = failed_ids or []
 
@@ -11,6 +14,7 @@ class RateLimitError(CrawlerError):
         retry_after: float | None = None,
         failed_ids: list[str] | None = None
         ) -> None:
+        """Initialize a rate-limit error with HTTP status code, retry delay, and failed IDs."""
         super().__init__(message, failed_ids=failed_ids)
         self.status_code = status_code
         self.retry_after = retry_after
@@ -18,6 +22,7 @@ class RateLimitError(CrawlerError):
 class NetworkTimeoutError(CrawlerError):
     """Network request failed or timed out."""
     def __init__(self, message: str, timeout: float, endpoint: str, failed_ids: list[str] | None = None) -> None:
+        """Initialize a network timeout error with timeout threshold, endpoint, and failed IDs."""
         super().__init__(message, failed_ids=failed_ids)
         self.timeout = timeout
         self.endpoint = endpoint
@@ -25,6 +30,7 @@ class NetworkTimeoutError(CrawlerError):
 class CorruptedDataError(CrawlerError):
     """Response data could not be parsed."""
     def __init__(self, message: str, endpoint: str, failed_ids: list[str] | None = None) -> None:
+        """Initialize a parse error with endpoint context and affected paper IDs."""
         super().__init__(message, failed_ids=failed_ids)
         self.endpoint = endpoint
 

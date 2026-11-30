@@ -25,10 +25,12 @@ CRAWL_STATUS_SCHEMA = pa.schema([
 
 
 def save_observations(records: list[dict], path: str | Path) -> None:
+    """Atomically write crawl observation records to a Parquet file."""
     _write_parquet_atomic(pa.Table.from_pylist(records, schema=CRAWL_STATUS_SCHEMA), str(path))
 
 
 def read_observations(path: str | Path) -> dict[str, dict]:
+    """Load crawl observations from a Parquet file keyed by arxiv_id."""
     path = Path(path)
     if not path.exists():
         return {}
@@ -36,6 +38,7 @@ def read_observations(path: str | Path) -> dict[str, dict]:
 
 
 def request_delta(before: dict, after: dict) -> dict:
+    """Compute request count, retry, wait, and HTTP status deltas between two snapshots."""
     result = {name: max(0, after.get(name, 0) - before.get(name, 0))
               for name in ("requests", "retries", "backoff_sec", "rate_limit_wait_sec")}
     result["http_status_counts"] = json.dumps({key: max(0, value - before.get("by_status", {}).get(key, 0))
@@ -44,6 +47,7 @@ def request_delta(before: dict, after: dict) -> dict:
 
 
 def combine_request_metrics(*values: dict) -> dict:
+    """Sum request metric dictionaries and merge serialized HTTP status counts."""
     result = request_delta({}, {})
     statuses = {}
     for value in values:

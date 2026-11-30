@@ -100,6 +100,7 @@ _STATUS_EARLY_PDF = 299
 
 
 class _PDFSource(Exception):
+    """Internal exception signaling that an extracted payload is actually a PDF."""
     pass
 
 _ARTICLE_LOCKS_GUARD = threading.Lock()
@@ -164,6 +165,7 @@ def get_dir_size_bytes(path: str | Path) -> int:
     root_path = Path(path)
 
     def _scan_dir(current_dir: Path) -> int:
+        """Recursively sum regular file sizes within a directory without following symlinks."""
         total = 0
         with os.scandir(current_dir) as it:
             for entry in it:
@@ -359,6 +361,7 @@ def _retry_after_seconds(response: requests.Response | None) -> float | None:
 
 
 def _response_chunks(response, chunk_size: int):
+    """Yield raw byte chunks from a streaming HTTP response without automatic decompression."""
     raw = getattr(response, "raw", None)
     if raw is not None and callable(getattr(raw, "read1", None)):
         while chunk := raw.read1(chunk_size, decode_content=False):
@@ -884,6 +887,7 @@ def extract_and_clean_archive(
 
 
 def _write_version_manifest_and_scan_bbl(result: dict, sources_dir: str | Path, valid_endpoint: str) -> dict:
+    """Scan extracted .bbl/.tex files, guard existing TeX, and write the version manifest."""
     directory = Path(result["source_dir"])
     bbl_files = []
     has_dir_tex = False
@@ -926,6 +930,7 @@ def _finalize_version_extraction(
     network_metrics: dict | None = None,
     expected_doi: str | None = None,
 ) -> dict:
+    """Extract a downloaded archive under the article lock and finalize its version manifest."""
     with _get_article_lock(validated_id):
         res = extract_and_clean_archive(
             archive_path=archive_path,

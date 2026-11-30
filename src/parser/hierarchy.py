@@ -7,6 +7,8 @@ from .latex import command_at, commands, environment_end, literal_end, math_at, 
 
 @dataclass
 class Node:
+    """Represent a structural node in a parsed TeX document hierarchy."""
+
     node_id: int
     parent_id: int | None
     kind: str
@@ -18,6 +20,8 @@ class Node:
 
 @dataclass
 class Hierarchy:
+    """Hold the parsed node list, diagnostics, and math wrapper aliases for a version."""
+
     nodes: list[Node]
     diagnostics: list[str] = field(default_factory=list)
     math_aliases: dict = field(default_factory=dict)
@@ -31,9 +35,26 @@ LISTS = {
     "inparaenum", "inparaitem", "asparaenum", "asparaitem",
     "list", "trivlist",
 }
-LAYOUT_ENVIRONMENTS = {"sloppypar", "center", "flushleft", "flushright", "spacing", "onehalfspace", "doublespace", "singlespace", "small", "footnotesize"}
+LAYOUT_ENVIRONMENTS = {
+    "sloppypar", "center", "flushleft", "flushright", "spacing",
+    "onehalfspace", "doublespace", "singlespace", "small", "footnotesize",
+    "appendix", "appendices",
+}
 _BLANK_LINE_RE = re.compile(r"\n\s*\n")
 _REF_HEADING_RE = re.compile(r"\s*(references|bibliography|literature cited)\s*", flags=re.I)
+_HEADING_STRIP_CMD_RE = re.compile(r"\\(?:label|index|protect)\s*\{[^{}]*\}")
+_HEADING_UNWRAP_RE = re.compile(r"\\[A-Za-z]+\*?\s*\{([^{}]*)\}")
+
+
+def _clean_heading_for_match(heading: str) -> str:
+    """Strip wrapper macros and labels from a section heading for pattern matching."""
+    cleaned = _HEADING_STRIP_CMD_RE.sub(" ", heading)
+    for _ in range(2):
+        nxt = _HEADING_UNWRAP_RE.sub(r"\1", cleaned)
+        if nxt == cleaned:
+            break
+        cleaned = nxt
+    return cleaned.replace("{", " ").replace("}", " ").strip()
 
 
 def _paragraph_spans(text: str, aliases: dict):
@@ -70,6 +91,7 @@ def _paragraph_spans(text: str, aliases: dict):
 
 
 def parse_hierarchy(text: str) -> Hierarchy:
+    """Parse TeX source text into a hierarchical tree of structural and prose nodes."""
     aliases = simple_math_aliases(text)
     title = next((c.args[0] for c in commands(text) if c.name == "title" and c.args), "Document")
     nodes = [Node(0, None, "document", title, 0, len(text), 0)]
@@ -87,16 +109,19 @@ def parse_hierarchy(text: str) -> Hierarchy:
     skip_level = None
 
     def active():
+        """Return the node ID of the currently active parent container or heading."""
         if containers and containers[-1][1] > headings[-1][1]:
             return containers[-1][1]
         return headings[-1][1]
 
     def add(kind, content, start, end, parent=None):
+        """Create and append a new Node to the hierarchy and return its node ID."""
         node_id = len(nodes)
         nodes.append(Node(node_id, active() if parent is None else parent, kind, content, start, end, node_id))
         return node_id
 
     def flush(end):
+        """Flush buffered prose into paragraph and sentence nodes."""
         nonlocal pending
         prose = "".join(pending)
         pending = []
@@ -141,7 +166,7 @@ def parse_hierarchy(text: str) -> Hierarchy:
             heading = command.args[0] if command.args else ""
             if skip_level is not None and level <= skip_level:
                 skip_level = None
-            if _REF_HEADING_RE.fullmatch(heading):
+            if _REF_HEADING_RE.fullmatch(_clean_heading_for_match(heading)):
                 skip_level = level
             if skip_level is None:
                 while len(headings) > 1 and headings[-1][0] >= level:

@@ -14,6 +14,7 @@ from .profiler import _write_json_atomic
 
 def enrich_references(shard_dir: str, output_dir: str, raw_dir: str | None = None, execute=False,
                       limit: int | None = None, enrich_targets=False) -> dict:
+    """Re-query unresolved paper references and optionally enrich target edge metadata."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
     source, output = Path(shard_dir), Path(output_dir)
@@ -107,6 +108,7 @@ def enrich_references(shard_dir: str, output_dir: str, raw_dir: str | None = Non
 
 
 def main(argv=None):
+    """Parse CLI flags, configure Semantic Scholar runtime policy, and print the enrichment report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shard-dir", required=True)
     parser.add_argument("--output-dir", required=True)

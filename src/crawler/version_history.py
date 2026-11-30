@@ -22,6 +22,7 @@ OAI_URL = "https://oaipmh.arxiv.org/oai"
 
 
 def parse_date(value) -> datetime | None:
+    """Parse an ISO-8601 or HTTP-date value into a timezone-aware UTC datetime."""
     if isinstance(value, datetime):
         date = value
     elif value:
@@ -38,6 +39,7 @@ def parse_date(value) -> datetime | None:
 
 
 def parse_oai_history(xml: str, expected_id: str) -> dict:
+    """Parse and validate contiguous version revision dates from an arXivRaw OAI-PMH XML response."""
     root = ET.fromstring(xml)
     local = lambda node: node.tag.rsplit("}", 1)[-1]
     errors = [node for node in root.iter() if local(node) == "error"]
@@ -73,6 +75,7 @@ def parse_oai_history(xml: str, expected_id: str) -> dict:
 
 
 def fetch_history(paper_id: str, cache_dir: str | Path, session=None, refresh=False) -> dict:
+    """Load cached version history or fetch and cache revision dates from arXiv OAI-PMH."""
     if not re.fullmatch(r"(?:\d{4}\.\d{4,5}|[A-Za-z][A-Za-z0-9.-]*/\d{7})", paper_id):
         raise ValueError("Invalid arXiv ID")
     cache = Path(cache_dir) / (paper_id.replace("/", "_") + ".json")
@@ -117,6 +120,7 @@ def fetch_history(paper_id: str, cache_dir: str | Path, session=None, refresh=Fa
 
 def reconcile_dates(publications: str, output: str, cache_dir: str, snapshot: str | None = None,
                     fetch_missing: bool = False, limit: int | None = None) -> dict:
+    """Fill missing version creation dates from snapshots, cache, or OAI-PMH and save output."""
     records = pq.ParquetFile(publications).read().to_pylist()
     indexed = {}
     if snapshot:
@@ -163,6 +167,7 @@ def reconcile_dates(publications: str, output: str, cache_dir: str, snapshot: st
 
 
 def main(argv=None):
+    """CLI entry point for reconciling missing paper version creation dates."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publications", required=True)
     parser.add_argument("--output", required=True)

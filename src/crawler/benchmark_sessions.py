@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 def _number(value):
+    """Validate and return a finite non-negative numeric value or None."""
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
@@ -18,14 +19,17 @@ def _number(value):
 
 
 def _total(values):
+    """Sum values when all entries are present, returning None otherwise."""
     return sum(values) if all(value is not None for value in values) else None
 
 
 def _maximum(values):
+    """Return the maximum value when all entries are present, or None."""
     return max(values) if all(value is not None for value in values) else None
 
 
 def summarize_sessions(paths: list[str | Path], final_output_dir: str | Path | None = None) -> dict:
+    """Aggregate non-mock session stats files and optional output size into a benchmark summary."""
     if not paths:
         raise ValueError("Supply at least one stats.json")
     rows, seen, duplicates, stages = [], {}, 0, set()
@@ -119,6 +123,7 @@ def summarize_sessions(paths: list[str | Path], final_output_dir: str | Path | N
 
 
 def main(argv=None):
+    """Parse CLI arguments, write the benchmark summary JSON, and print non-session totals."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stats", nargs="+", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)

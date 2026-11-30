@@ -15,12 +15,14 @@ from .profiler import _write_json_atomic
 
 
 def publication_files(path: str | Path) -> list[Path]:
+    """Locate publications.parquet file(s) under a path, skipping checkpoints and caches."""
     path = Path(path)
     return [path] if path.is_file() else sorted(p for p in path.rglob("publications.parquet")
                                                if "_checkpoint" not in p.parts and ".cache" not in p.parts)
 
 
 def check_source_version(raw_dir: str | Path, identifier: str, version: dict) -> dict:
+    """Audit one paper version's on-disk source files and manifest against recorded status."""
     raw = Path(raw_dir)
     tag = str(version.get("version") or "")
     if not re.fullmatch(r"v[1-9]\d*", tag):
@@ -66,6 +68,7 @@ def check_source_version(raw_dir: str | Path, identifier: str, version: dict) ->
 
 
 def audit_sources(publications: str, raw_dir: str, output: str) -> dict:
+    """Audit all recorded paper versions against extracted raw sources and emit a retry manifest."""
     files = publication_files(publications)
     if not files:
         raise FileNotFoundError("No publications.parquet found")
@@ -95,6 +98,7 @@ def audit_sources(publications: str, raw_dir: str, output: str) -> dict:
 
 
 def validate_course_tables(directory: str) -> dict:
+    """Validate exported course papers and references Parquet schemas, keys, and integrity."""
     from .storage import COURSE_PAPERS_SCHEMA, COURSE_REFERENCES_SCHEMA
     directory = Path(directory)
     paper_file = pq.ParquetFile(directory / "papers.parquet")
@@ -117,6 +121,7 @@ def validate_course_tables(directory: str) -> dict:
 
 
 def main(argv=None):
+    """CLI entry point for auditing extracted arXiv sources."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publications", required=True, help="Parquet file or directory of shards")
     parser.add_argument("--raw-dir", required=True)

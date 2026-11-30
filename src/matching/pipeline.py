@@ -29,10 +29,12 @@ from .model import build_predictions_arrow_table, run_matching_models
 
 
 def _rss_mb() -> float:
+    """Trả về dung lượng RAM RSS hiện tại của tiến trình tính theo MiB."""
     return psutil.Process().memory_info().rss / (1024 ** 2)
 
 
 def _parquet_files(path: Path) -> list[Path]:
+    """Liệt kê danh sách file Parquet từ một đường dẫn file hoặc thư mục đầu vào."""
     if path.is_file():
         return [path]
     if path.is_dir():
@@ -44,6 +46,7 @@ def _parquet_files(path: Path) -> list[Path]:
 
 
 def _count_arxiv_ids_in_parquet(path: Path, col: str = "arxiv_id") -> Counter[str]:
+    """Đếm số dòng theo `arxiv_id` bằng cách đọc phân luồng cột chỉ định trong Parquet."""
     counts: Counter[str] = Counter()
     for f in _parquet_files(path):
         pf = pq.ParquetFile(f)
@@ -55,6 +58,7 @@ def _count_arxiv_ids_in_parquet(path: Path, col: str = "arxiv_id") -> Counter[st
 
 
 def _load_refs_for_papers(references_path: Path, allowed_papers: set[str]) -> dict[str, list[RefCandidate]]:
+    """Nạp các RefCandidate từ bảng references chỉ cho tập bài thuộc `allowed_papers`."""
     refs_by_paper: dict[str, list[RefCandidate]] = defaultdict(list)
     for f in _parquet_files(references_path):
         pf = pq.ParquetFile(f)
@@ -67,6 +71,7 @@ def _load_refs_for_papers(references_path: Path, allowed_papers: set[str]) -> di
 
 
 def _load_bibtex_for_papers(bibtex_dir: Path, allowed_papers: set[str]) -> dict[str, list[BibEntry]]:
+    """Nạp các BibEntry từ thư mục bibtex chỉ cho tập bài thuộc `allowed_papers`."""
     files = _parquet_files(bibtex_dir)
     target_stems = {pid.replace("/", "_").replace(".", "-") for pid in allowed_papers}
     matched = [f for f in files if f.stem in target_stems]
@@ -308,6 +313,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Điểm vào CLI để chạy pipeline đối chiếu tài liệu tham khảo Milestone 3."""
     parser = argparse.ArgumentParser(
         prog="arxiv-matcher",
         description="Run Milestone 3 Reference Matching pipeline and produce predictions Parquet.",

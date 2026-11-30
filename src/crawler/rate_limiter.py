@@ -1,3 +1,4 @@
+"""Per-domain rate limiting and cooldown tracking for HTTP requests."""
 import time
 import threading
 import math
@@ -6,6 +7,7 @@ from .request_policy import RequestPolicy, CooldownDeferred
 class DomainRateLimiter:
     """Track request intervals per domain."""
     def __init__(self, default_interval: float = 3.0) -> None:
+        """Initialize per-domain timing state, locks, and request policy."""
         self.default_interval = default_interval
         # Last request time per domain.
         self._last_called: dict[str,float] = {}
@@ -15,6 +17,7 @@ class DomainRateLimiter:
         self.policy = RequestPolicy()
 
     def _domain_lock(self, domain):
+        """Return or create the reentrant lock dedicated to a domain."""
         with self._lock:
             return self._domain_locks.setdefault(domain, threading.RLock())
 

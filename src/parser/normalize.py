@@ -7,7 +7,13 @@ from .latex import command_at, literal_end, math_at
 CITES = {"cite", "citep", "citet", "citeauthor", "citeyear", "citealt", "citealp", "citeyearpar",
          "autocite", "parencite", "textcite", "footcite", "nocite"}
 WRAPPERS = {"textbf", "textit", "emph", "textrm", "textsf", "texttt", "textsc", "underline", "mbox", "caption", "footnote", "thanks"}
-DROP = {"centering", "midrule", "toprule", "bottomrule", "hline", "vspace", "hspace", "label", "small", "footnotesize", "normalsize", "noindent", "bibliographystyle"}
+DROP = {
+    "centering", "raggedright", "raggedleft", "midrule", "toprule", "bottomrule", "hline",
+    "vspace", "hspace", "smallskip", "medskip", "bigskip", "vfill", "hfill",
+    "clearpage", "newpage", "pagebreak", "linebreak", "allowbreak", "FloatBarrier",
+    "label", "small", "footnotesize", "normalsize", "noindent", "bibliographystyle",
+}
+_FLOAT_PLACEMENT_RE = re.compile(r"^\s*\[[!htbpH]+\]\s*")
 _TOKEN_RE = re.compile(r"\\([A-Za-z@]+|[^\s])\*?")
 _MATH_TEXT_RE = re.compile(r"\\(?:text|textrm|mbox)\s*\{(?:[^{}]|\{[^{}]*\})*\}")
 _WS_RE = re.compile(r"\s+")
@@ -15,6 +21,7 @@ _MATH_OP_RE = re.compile(r"\s*([=+*/^_&])\s*")
 
 
 def _citation(command, mapping: dict) -> str:
+    """Rewrite and deduplicate citation keys inside a TeX citation command."""
     keys = list(dict.fromkeys(
         mapping.get(cleaned, cleaned)
         for raw_key in command.args[-1].split(",")
@@ -25,6 +32,7 @@ def _citation(command, mapping: dict) -> str:
 
 
 def _math_citations(text: str, mapping: dict) -> str:
+    """Rewrite citation commands inside a math fragment using a version key mapping."""
     if not mapping or "\\" not in text:
         return text
     pieces, cursor, index = [], 0, 0
@@ -49,8 +57,10 @@ def _math_citations(text: str, mapping: dict) -> str:
 
 
 def normalize_math(body: str) -> str:
+    """Normalize whitespace and operator spacing in math while preserving text macros."""
     protected = []
     def shield(match):
+        """Replace a matched text macro with a numbered placeholder token."""
         protected.append(match.group())
         return f"MATHPROTECTEDTOKEN{len(protected)-1}END"
     body = _MATH_TEXT_RE.sub(shield, body)
@@ -63,12 +73,16 @@ def normalize_math(body: str) -> str:
 
 def normalize(text: str, cite_mapping: dict[str, str] | None = None, kind: str | None = None,
               math_aliases: dict | None = None) -> str:
+    """Normalize TeX prose or math by standardizing citations, math, and formatting macros."""
     mapping = cite_mapping or {}
     if kind == "block_formula":
         return r"\begin{equation}" + normalize_math(_math_citations(text, mapping)) + r"\end{equation}"
+    if kind in {"figure", "environment"}:
+        text = _FLOAT_PLACEMENT_RE.sub("", text)
     output, index = [], 0
     protected = []
     def protect(value):
+        """Store a protected span and return a placeholder token for later restoration."""
         protected.append(value)
         return f"LATEXPROTECTEDTOKEN{len(protected)-1}END"
     while index < len(text):

@@ -15,6 +15,7 @@ _write_json = importlib.import_module(_crawler + ".profiler")._write_json_atomic
 
 
 def validate_project(course_dir: str, parsed_dir: str, publications: str) -> dict:
+    """Validate M1 and M2 tables, manifest alignment, and corpus version coverage."""
     course, parsed = Path(course_dir), Path(parsed_dir)
     m1 = _sources.validate_course_tables(str(course))
     paper_ids = set(pq.ParquetFile(course / "papers.parquet").read(columns=["arxiv_id"])["arxiv_id"].to_pylist())
@@ -78,6 +79,7 @@ def validate_project(course_dir: str, parsed_dir: str, publications: str) -> dic
 
 
 def main(argv=None):
+    """CLI entry point for validating M1/M2 tables and reporting corpus coverage."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--course-dir", required=True)
     parser.add_argument("--parsed-dir", required=True)

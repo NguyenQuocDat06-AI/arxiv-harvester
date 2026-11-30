@@ -9,6 +9,7 @@ import pyarrow.parquet as pq
 
 
 def load_m1(directory: str | Path | None = None) -> dict:
+    """Load Milestone 1 parquet tables, stats, and provenance for reporting."""
     path = Path(directory or os.environ.get("ARXIV_M1_DATA_DIR", "data/processed")).resolve()
     if not (path / "publications.parquet").exists() or not (path / "references.parquet").exists():
         raise FileNotFoundError(f"M1 inputs missing at {path}; set ARXIV_M1_DATA_DIR to saved working tables")
@@ -31,6 +32,7 @@ def load_m1(directory: str | Path | None = None) -> dict:
 
 
 def load_m2(directory: str | Path | None = None) -> dict:
+    """Load Milestone 2 parser outputs, manifest, and validated quality metrics."""
     path = Path(directory or os.environ.get("ARXIV_M2_DATA_DIR", "data/parsed")).resolve()
     for name in ("manifest.json", "stats.json"):
         if not (path / name).exists():
@@ -59,6 +61,7 @@ def load_m2(directory: str | Path | None = None) -> dict:
 
 
 def run_table(directory: Path) -> pd.DataFrame:
+    """Build a summary DataFrame of recorded non-mock crawler runs."""
     paths = sorted((directory / "runs").glob("*/stats.json"))
     if not paths and (directory / "stats.json").exists():
         paths = [directory / "stats.json"]

@@ -18,6 +18,12 @@ _BIB_TOKEN_RE = re.compile(r'[\\@{}"()%]')
 _NEWBLOCK_RE = re.compile(r"\\newblock\s*")
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 _DOI_RE = re.compile(r"10\.\d{4,9}/[^\s{}]+")
+_BIBITEM_URL_CMD_RE = re.compile(r"\\(?:url|href)\s*\{([^{}\s]+)\}")
+_BIBITEM_HTTP_RE = re.compile(r"https?://[^\s{}<>]+")
+_BIBITEM_ARXIV_RE = re.compile(
+    r"(?:arXiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf)/)(\d{4}\.\d{4,5}|[A-Za-z][\w.-]*/\d{7})(?:v\d+)?",
+    flags=re.I,
+)
 _AND_RE = re.compile(r"\s+and\s+", flags=re.I)
 _DOI_PREFIX_RE = re.compile(r"^https?://(?:dx\.)?doi\.org/", flags=re.I)
 _ARXIV_EPRINT_RE = re.compile(r"\d{4}\.\d{4,5}(?:v\d+)?|[A-Za-z][\w.-]*/\d{7}(?:v\d+)?")
@@ -26,6 +32,8 @@ _WORD_RE = re.compile(r"\w+")
 
 @dataclass
 class Entry:
+    """Represent a parsed bibliography entry from a specific paper version."""
+
     key: str
     entry_type: str
     fields: dict
@@ -34,6 +42,7 @@ class Entry:
 
 
 def _value(text: str, index: int, macros: dict) -> tuple[str, int]:
+    """Parse a BibTeX field value, expanding macros and '#' concatenations."""
     values = []
     length = len(text)
     while index < length:
@@ -77,6 +86,7 @@ def _value(text: str, index: int, macros: dict) -> tuple[str, int]:
 
 
 def _fields(body: str, macros: dict) -> dict:
+    """Parse key-value fields from the body of a BibTeX or @string entry."""
     result, index, length = {}, 0, len(body)
     while index < length:
         match = _FIELD_RE.match(body, index)
@@ -142,6 +152,7 @@ def _strip_bib_comments(text: str) -> str:
 
 def parse_bibtex(text: str, version: int, macros: dict | None = None,
                  wanted_keys: set[str] | None = None) -> list[Entry]:
+    """Parse BibTeX entries from text, resolving @string macros and crossref targets."""
     text = _strip_bib_comments(text)
     macros = macros if macros is not None else {}
     needed = set(wanted_keys) if wanted_keys is not None else None
@@ -210,6 +221,7 @@ def parse_bibtex(text: str, version: int, macros: dict | None = None,
 
 
 def _authors(value: str | None) -> list[str]:
+    """Split a BibTeX author field on top-level 'and' separators and normalize names."""
     if not value:
         return []
     output, begin, depth, index = [], 0, 0, 0
@@ -232,6 +244,7 @@ def _authors(value: str | None) -> list[str]:
 
 
 def cited_keys(text: str) -> set[str]:
+    """Collect all citation keys referenced in TeX citation commands."""
     keys = set()
     for command in commands(text):
         if command.name in CITES and command.args:
@@ -265,14 +278,28 @@ def parse_bibitems(text: str, version: int) -> list[Entry]:
         doi = _DOI_RE.search(raw)
         if doi:
             fields["doi"] = doi.group().rstrip(".,;")
+        url_match = _BIBITEM_URL_CMD_RE.search(raw) or _BIBITEM_HTTP_RE.search(raw)
+        if url_match:
+            raw_url = (url_match.group(1) if url_match.lastindex else url_match.group(0)).rstrip(".,;)")
+            if raw_url:
+                fields["url"] = raw_url
+        arxiv_match = _BIBITEM_ARXIV_RE.search(raw)
+        if arxiv_match:
+            fields["eprint"] = arxiv_match.group(1)
+            fields.setdefault("url", f"https://arxiv.org/abs/{arxiv_match.group(1)}")
         if len(pieces) >= 2:
             fields["author"] = normalize(pieces[0]).rstrip(".")
             fields["title"] = normalize(pieces[1]).rstrip(".")
+        if len(pieces) >= 3:
+            venue_candidate = normalize(_BIBITEM_URL_CMD_RE.sub(" ", pieces[2])).strip(" .,;:")
+            if venue_candidate and not re.fullmatch(r"\d{4}", venue_candidate):
+                fields["journal"] = venue_candidate
         entries.append(Entry(command.args[0], "misc", fields, version, raw))
     return entries
 
 
 def _compiled_bibliography(gathered: Gathered, directory: Path, candidates: list[Path], version: int):
+    """Recover bibliography entries from a compiled .bbl file when available."""
     root_bbl = (directory / gathered.root).with_suffix(".bbl")
     options = [root_bbl] if root_bbl.exists() else list(dict.fromkeys(p for p in candidates if p.exists()))
     if len(options) > 1:
@@ -295,6 +322,7 @@ def _compiled_bibliography(gathered: Gathered, directory: Path, candidates: list
 
 
 def extract_entries(gathered: Gathered, version_dir: str | Path, version: int) -> tuple[list[Entry], list[str]]:
+    """Extract bibliography entries and diagnostics for a gathered paper version."""
     directory = Path(version_dir).resolve()
     files, diagnostics, entries = set(), [], []
     missing, bbl_candidates, has_bibliography = [], [], False
@@ -385,14 +413,17 @@ def extract_entries(gathered: Gathered, version_dir: str | Path, version: int) -
 
 
 def _fingerprint(text) -> str:
+    """Build a normalized lowercase word signature for matching titles."""
     return " ".join(_WORD_RE.findall(normalize(str(text or "")).casefold()))
 
 
 def _author_signature(text) -> str:
+    """Build an order-independent normalized author signature for entry matching."""
     return "|".join(sorted(" ".join(sorted(_WORD_RE.findall(author.casefold()))) for author in _authors(text)))
 
 
 def unify_entries(paper_id: str, entries: list[Entry]) -> tuple[list[dict], dict[int, dict[str, str]], list[dict]]:
+    """Unify bibliography entries across versions and return table rows, key maps, and conflicts."""
     groups, aliases, mappings, conflicts = [], {}, {}, []
     for entry in sorted(entries, key=lambda e: (e.version, e.key, e.raw)):
         fields = dict(entry.fields)

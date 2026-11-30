@@ -13,6 +13,8 @@ _WORD_RE = re.compile(r"\w+")
 
 @dataclass
 class Gathered:
+    """Hold expanded TeX source text, source map, and diagnostics for a paper version."""
+
     root: str
     text: str
     files: list[str]
@@ -23,6 +25,7 @@ class Gathered:
 
 
 def read_text(path: Path) -> str:
+    """Read a source file using UTF-8 (with BOM support) or Latin-1 encoding."""
     data = path.read_bytes()
     for encoding in ("utf-8-sig", "latin-1"):
         try:
@@ -33,6 +36,7 @@ def read_text(path: Path) -> str:
 
 
 def _extract_title(text: str) -> str:
+    """Extract the raw \\title argument from a TeX document."""
     try:
         title = next((c.args[0] for c in commands(text) if c.name == "title" and c.args), "")
         if title:
@@ -50,6 +54,7 @@ def _extract_title(text: str) -> str:
 
 
 def _title_tokens(raw: str) -> list[str]:
+    """Normalize and tokenize a TeX title into lowercase word tokens."""
     if not raw:
         return []
     cleaned = raw.replace("\\\\", " ").replace("~", " ")
@@ -61,6 +66,7 @@ def _title_tokens(raw: str) -> list[str]:
 
 
 def _is_root_file(path: Path) -> bool:
+    """Return whether a TeX file declares a document class or style."""
     text = strip_comments(read_text(path))
     try:
         return any(c.name in {"documentclass", "documentstyle"} for c in commands(text))
@@ -70,6 +76,7 @@ def _is_root_file(path: Path) -> bool:
 
 def _select_root(version_dir: str | Path, preferred: str | None = None,
                  expected_title: str | None = None) -> tuple[Path, str]:
+    """Select the root TeX file for a version directory and report the selection reason."""
     directory = Path(version_dir).resolve()
     if preferred:
         chosen = (directory / preferred).resolve()
@@ -103,16 +110,19 @@ def _select_root(version_dir: str | Path, preferred: str | None = None,
 
 
 def find_root(version_dir: str | Path, preferred: str | None = None, expected_title: str | None = None) -> Path:
+    """Return the root TeX file path for a paper version directory."""
     return _select_root(version_dir, preferred, expected_title)[0]
 
 
 def gather(version_dir: str | Path, preferred_root: str | None = None, expected_title: str | None = None) -> Gathered:
+    """Expand TeX \\input and \\include directives from the root file into one Gathered result."""
     directory = Path(version_dir).resolve()
     root, root_selection = _select_root(directory, preferred_root, expected_title)
     files, source_map, diagnostics = [], [], []
     offset = 0
     finished_document = False
     def expand(path: Path, stack: list[Path]) -> str:
+        """Recursively expand a TeX file while tracking include cycles and source offsets."""
         nonlocal offset, finished_document
         path = path.resolve()
         if not path.is_relative_to(directory):
@@ -130,6 +140,7 @@ def gather(version_dir: str | Path, preferred_root: str | None = None, expected_
         text = strip_comments(read_text(path))
         pieces, cursor = [], 0
         def append(fragment, source_start):
+            """Append a TeX fragment and record its character span and source line."""
             nonlocal offset
             if fragment:
                 pieces.append(fragment)

@@ -20,10 +20,12 @@ PROTOCOL_VERSION = 1
 
 
 def code_hash() -> str:
+    """Compute a combined SHA-256 digest of all Python files in the crawler package."""
     return hashlib.sha256(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()
 
 
 def runtime_info() -> dict:
+    """Return protocol version, code hash, and supported crawler capability flags."""
     return {"protocol_version": PROTOCOL_VERSION, "checkpoint_schema": 2, "source_code_hash": code_hash(),
             "features": ["version_resume", "source_evidence", "reference_status", "existing_only", "shared_run_id",
                          "adaptive_s2", "source_retry_diagnostics", "s2_batch", "per_paper_checkpoint",
@@ -36,6 +38,7 @@ def runtime_info() -> dict:
 
 
 def checkpoint_plan(shard_dir: str | Path, raw_dir: str | Path, member_id: str, id_range: dict) -> dict:
+    """Inspect an existing checkpoint and summarize reusable sources, pending papers, and reference checks."""
     from .main import Checkpoint, _materialize
 
     checkpoint = Checkpoint(str(shard_dir))
@@ -65,6 +68,7 @@ def checkpoint_plan(shard_dir: str | Path, raw_dir: str | Path, member_id: str, 
 
 
 def _assignment_coverage(shard, stats, ids, member_id, mode, expected_range, expected_papers, errors):
+    """Verify stored and confirmed-missing IDs against the assigned range and full-mode continuity."""
     if expected_range is None:
         return None
     from .id_range import normalize_yymm, _get_month_sequence
@@ -119,6 +123,7 @@ def _assignment_coverage(shard, stats, ids, member_id, mode, expected_range, exp
 def validate_run(shard_dir: str | Path, raw_dir: str | Path, export_dir: str | Path,
                  output_dir: str | Path, member_id: str, run_id: str, mode: str,
                  expected_range: dict | None = None, expected_papers: int | None = None) -> dict:
+    """Validate shard outputs, course export tables, source audits, and reference statuses for a run."""
     shard, raw, course, output = map(Path, (shard_dir, raw_dir, export_dir, output_dir))
     output.mkdir(parents=True, exist_ok=True)
     errors, warnings = [], []
@@ -208,6 +213,7 @@ def validate_run(shard_dir: str | Path, raw_dir: str | Path, export_dir: str | P
 
 
 def smoke_proof_valid(path: str | Path, member_id: str, expected_code_hash: str, minimum_papers: int = 1) -> bool:
+    """Verify that a saved smoke validation report matches current inputs, member ID, and code hash."""
     try:
         proof = json.loads(Path(path).read_text(encoding="utf-8"))
         if not (proof.get("validation_version") == 2 and proof.get("mode") == "smoke"
@@ -222,6 +228,7 @@ def smoke_proof_valid(path: str | Path, member_id: str, expected_code_hash: str,
 
 
 def main(argv=None):
+    """Parse CLI flags and print runtime capability metadata as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capabilities", action="store_true")
     args = parser.parse_args(argv)

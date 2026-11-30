@@ -22,7 +22,10 @@ ARXIV_COOLDOWN_FLOOR_SEC: float = 15.0
 
 
 class CooldownDeferred(Exception):
+    """Exception raised when a provider cooldown exceeds the allowed wait budget."""
+
     def __init__(self, provider: str, seconds: float):
+        """Initialize CooldownDeferred with the provider name and remaining cooldown seconds."""
         self.provider, self.retry_after = provider, seconds
         super().__init__(f"{provider} đang nghỉ {seconds:.0f}s; giữ checkpoint và chạy lại sau cooldown")
 
@@ -30,12 +33,14 @@ class CooldownDeferred(Exception):
 class LocalMutex:
     """OS locks stay on local disk, not on a Drive/FUSE mount."""
     def __init__(self, name: str, timeout: float = 5.0):
+        """Initialize a local filesystem lock path and timeout for mutex acquisition."""
         root = Path(tempfile.gettempdir()) / "arxiv-harvester-locks"
         root.mkdir(exist_ok=True)
         self.path = root / (hashlib.sha256(os.path.normcase(name).encode()).hexdigest() + ".lock")
         self.timeout, self.stream = timeout, None
 
     def __enter__(self):
+        """Acquire the exclusive local lock file within the configured timeout."""
         self.stream = self.path.open("a+b")
         if self.path.stat().st_size == 0:
             self.stream.write(b"0")
@@ -59,6 +64,7 @@ class LocalMutex:
                 time.sleep(0.05)
 
     def __exit__(self, *args):
+        """Release the exclusive local lock and close its file descriptor."""
         if self.stream is not None:
             self.stream.seek(0)
             if os.name == "nt":
@@ -72,6 +78,7 @@ class LocalMutex:
 
 
 def redact(value, secrets=(), limit=1200):
+    """Redact secrets and auth header/query tokens from a text value and truncate it."""
     text = str(value)
     for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
         text = text.replace(secret, "[REDACTED]")
@@ -85,6 +92,7 @@ def redact(value, secrets=(), limit=1200):
 
 
 def retry_after(response) -> float | None:
+    """Parse a response Retry-After header into non-negative delay seconds."""
     value = response.headers.get("Retry-After")
     try:
         seconds = float(value)
@@ -101,6 +109,7 @@ def retry_after(response) -> float | None:
 
 
 def response_diagnostic(response, secrets=()) -> dict:
+    """Extract redacted status, rate-limit headers, and body excerpt from a response."""
     names = {"retry-after", "date", "server", "request-id", "x-request-id", "cf-ray"}
     headers = {key: redact(value, secrets, 256) for key, value in response.headers.items()
                if key.lower() in names or "ratelimit" in key.lower() or key.lower().startswith("rate-limit")}
@@ -127,7 +136,10 @@ def response_diagnostic(response, secrets=()) -> dict:
 
 
 class RequestPolicy:
+    """Manage per-provider request pacing, cooldowns, and rate-limit state."""
+
     def __init__(self, state_dir: str | Path | None = None, credential: str = "", max_wait_sec: float = 180):
+        """Initialize request policy storage, credential scoping, and maximum wait budget."""
         if not math.isfinite(max_wait_sec) or max_wait_sec <= 0:
             raise ValueError("max_wait_sec must be positive and finite")
         self.directory = Path(state_dir).resolve() if state_dir is not None else None
@@ -141,10 +153,12 @@ class RequestPolicy:
             self.directory.mkdir(parents=True, exist_ok=True)
 
     def now(self):
+        """Return the current clock timestamp matching persisted or in-memory state."""
         return time.time() if self.directory is not None else time.monotonic()
 
     @contextmanager
     def state(self, provider):
+        """Yield locked mutable rate-limit state for a provider and persist changes atomically."""
         key = provider + ("-" + self.credential_tag if provider == "semantic_scholar" else "")
         if self.directory is None:
             with self._memory_lock:
@@ -169,6 +183,7 @@ class RequestPolicy:
                 _write_json_atomic(str(path), value)
 
     def reserve(self, provider, interval):
+        """Reserve a request slot if ready, or return remaining wait seconds."""
         with self.state(provider) as state:
             now = self.now()
             delay = max(0.0, state.get("not_before", 0) - now,
@@ -178,14 +193,17 @@ class RequestPolicy:
             return delay
 
     def mark_completed(self, provider: str) -> None:
+        """Record the completion timestamp of the latest request for a provider."""
         with self.state(provider) as state:
             state["last_request"] = self.now()
 
     def defer(self, provider, seconds):
+        """Extend a provider cooldown window by at least the specified seconds."""
         with self.state(provider) as state:
             state["not_before"] = max(state.get("not_before", 0), self.now() + seconds)
 
     def limited(self, provider, response, floor=60.0, secrets=()):
+        """Record an HTTP 429 rate-limit response, update cooldown/backoff, and return delay seconds."""
         server_wait = retry_after(response)
         diagnostic = response_diagnostic(response, secrets)
         with self.state(provider) as state:
@@ -215,6 +233,7 @@ class RequestPolicy:
         return delay
 
     def succeeded(self, provider):
+        """Reset rate-limit streak and gradually decay adaptive interval after a success."""
         with self.state(provider) as state:
             state["consecutive_429"] = 0
             if provider == "arxiv":
@@ -225,6 +244,7 @@ class RequestPolicy:
                 state["successes"] = 0
 
     def snapshot(self, provider):
+        """Return a snapshot of provider state with remaining cooldown and next retry time."""
         with self.state(provider) as state:
             remaining = max(0.0, state.get("not_before", 0) - self.now())
             return {**state, "remaining_sec": remaining, "next_retry_at": time.time() + remaining}
@@ -232,6 +252,7 @@ class RequestPolicy:
 
 @contextmanager
 def network_runtime(state_dir, credential="", max_wait_sec=180):
+    """Acquire an exclusive run lock and bind a persistent RequestPolicy to rate_limiter."""
     from .rate_limiter import rate_limiter
     directory = Path(state_dir).resolve()
     with LocalMutex("crawler-run:" + str(directory), timeout=0):

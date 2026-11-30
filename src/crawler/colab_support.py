@@ -13,11 +13,13 @@ _SYNC_STATES = {}
 
 
 def _signature(path):
+    """Return the device, inode, size, and nanosecond mtime tuple for a path."""
     stat = Path(path).stat()
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
 def _append_prefix(source, destination, signature, offset, count):
+    """Append and SHA-256 verify newly written bytes from source onto destination."""
     expected = hashlib.sha256()
     with source.open("rb") as incoming:
         opened = os.fstat(incoming.fileno())

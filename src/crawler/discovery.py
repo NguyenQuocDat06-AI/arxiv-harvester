@@ -1,3 +1,4 @@
+"""Discover arXiv paper metadata and verify missing IDs via Atom and OAI-PMH."""
 from .rate_limiter import rate_limiter
 from .exceptions import arXivConnectionError, arXivMalformedXMLError, arXivRateLimitError
 from .request_policy import CooldownDeferred, retry_after
@@ -19,6 +20,7 @@ class DiscoveryBatchResult(list):
     failed_ids: dict[str, str] = field(default_factory=dict)
 
     def __init__(self, records: list[dict], missing: set[str], failed: dict[str, str]):
+        """Initialize batch results with records indexed by ID, missing IDs, and errors."""
         super().__init__(records)
         self.records_by_id = {rec["id"]: rec for rec in records}
         self.missing_confirmed = missing
@@ -46,7 +48,10 @@ def _parse_entry(entry: ET.Element) -> dict | None:
         message = _get_text(entry.find("atom:summary", NS)) or raw_url or title
         raise ValueError(f"arXiv API error entry: {message}")
 
-    match = re.search(r"(\d{4}\.\d{4,5})(?:v(\d+))?", raw_url)
+    match = re.search(
+        r"(\d{4}\.\d{4,5}|[A-Za-z][A-Za-z0-9.-]*(?:\.[A-Za-z]{2})?/\d{7})(?:v(\d+))?",
+        raw_url,
+    )
     if not match:
         return None
 
