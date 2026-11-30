@@ -129,6 +129,25 @@ def _write_sharded_table(
     }
 
 
+TABLE_DESCRIPTIONS: dict[str, str] = {
+    "papers": "Khóa `arxiv_id`; tiêu đề, danh sách tác giả, ngày nộp các phiên bản và nơi công bố (M1)",
+    "references": "Khóa `(arxiv_id, ref_arxiv_id)`; thông tin bài báo arXiv được trích dẫn lấy từ Semantic Scholar (M1)",
+    "elements": "Khóa `element_id`; các phần tử văn bản, công thức toán, hình/bảng sau chuẩn hóa và khử trùng (M2)",
+    "hierarchy": "Khóa `(arxiv_id, version, element_id, parent_id)`; quan hệ cha con trong cây cấu trúc từng phiên bản (M2)",
+    "bibtex": "Khóa `(arxiv_id, citation_key)`; mục tài liệu tham khảo hợp nhất từ `.bib`, `\\bibitem` và `.bbl` (M2)",
+    "predictions": "Khóa `(arxiv_id, citation_key)`; tập chia dữ liệu (`train`/`valid`/`test`), nhãn thực và Top-5 ứng viên dự đoán (M3)",
+}
+
+
+def _fmt_int_vi(n: int) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+def _fmt_mib_vi(num_bytes: int) -> str:
+    s = f"{num_bytes / (1024 ** 2):,.2f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") + " MiB"
+
+
 def build_dataset_card(table_stats: dict[str, dict[str, Any]]) -> str:
     """Sinh Hugging Face Dataset Card (README.md) kèm YAML configs chuẩn cho 6 bảng."""
     yaml_configs = "\n".join(
@@ -136,9 +155,12 @@ def build_dataset_card(table_stats: dict[str, dict[str, Any]]) -> str:
         for name in ("papers", "references", "elements", "hierarchy", "bibtex", "predictions")
     )
     rows_md = "\n".join(
-        f"| `{name}` | `data/{name}/*.parquet` | {st['shards']} | {st['rows']:,} | {st['bytes'] / (1024 ** 2):,.2f} MiB |"
+        f"| `{name}` | `data/{name}/*.parquet` | {st['shards']} | {_fmt_int_vi(st['rows'])} | {_fmt_mib_vi(st['bytes'])} | {TABLE_DESCRIPTIONS[name]} |"
         for name, st in table_stats.items()
     )
+    total_rows = sum(st["rows"] for st in table_stats.values())
+    total_shards = sum(st["shards"] for st in table_stats.values())
+    total_gib = f"{sum(st['bytes'] for st in table_stats.values()) / (1024 ** 3):.2f}".replace(".", ",")
     return f"""---
 configs:
 {yaml_configs}
@@ -158,27 +180,44 @@ size_categories:
 - 10K<n<100K
 ---
 
-# arXiv Harvester — Bộ dữ liệu 25.000 bài báo đa phiên bản (M1–M3)
+# Bộ dữ liệu arXiv Harvester (25.000 bài báo)
 
-Bộ dữ liệu Parquet phân mảnh phục vụ đồ án **arXiv Harvester** (Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên — ĐHQG TP.HCM), bao phủ **25.000 bài báo / 41.498 phiên bản** của 5 thành viên từ Milestone 1 (thu thập metadata & trích dẫn), Milestone 2 (phân tích cấu trúc phân cấp LaTeX/BibTeX & khử trùng) đến Milestone 3 (khớp tài liệu tham khảo BibTeX ↔ Semantic Scholar arXiv ID).
+Đây là bộ dữ liệu đầu ra của đồ án môn Nhập môn Khoa học Dữ liệu thực hiện tại Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM. Bộ dữ liệu tổng hợp kết quả từ 5 phân vùng thành viên, gồm 25.000 bài báo khoa học trên arXiv (41.498 phiên bản, nộp từ tháng 06/2024 đến tháng 02/2025) trải qua ba giai đoạn xử lý:
+1. Thu thập thông tin bài báo, mã nguồn đa phiên bản và danh sách tài liệu tham khảo từ Semantic Scholar (Milestone 1).
+2. Phân tích cây cấu trúc LaTeX, chuẩn hóa công thức toán học và khử trùng xuyên phiên bản cho phần tử văn bản cùng mục BibTeX (Milestone 2).
+3. Khớp mục tài liệu tham khảo BibTeX với mã bài báo arXiv bằng mô hình học máy cổ điển LightGBM Ranker và xuất kết quả xếp hạng Top-5 (Milestone 3).
 
-- **Mã nguồn & tài liệu đầy đủ:** [NguyenQuocDat06-AI/arxiv-harvester](https://github.com/NguyenQuocDat06-AI/arxiv-harvester)
-- **Báo cáo Jupyter Book (M1–M2):** [nguyenquocdat06-ai.github.io/arxiv-harvester-book](https://nguyenquocdat06-ai.github.io/arxiv-harvester-book/)
+Liên kết liên quan:
+- Mã nguồn dự án: https://github.com/NguyenQuocDat06-AI/arxiv-harvester
+- Báo cáo phân tích Milestone 1 và Milestone 2 (Jupyter Book): https://nguyenquocdat06-ai.github.io/arxiv-harvester-book/
 
-## Tổng hợp 6 bảng Parquet
+## Cấu trúc 6 bảng dữ liệu Parquet
 
-| Bảng | Đường dẫn | Số shard | Số dòng | Dung lượng |
-|---|---|---:|---:|---:|
+Toàn bộ dữ liệu gồm {_fmt_int_vi(total_rows)} dòng chia thành {total_shards} tệp Parquet nén Snappy (tổng dung lượng {total_gib} GiB), lưu phẳng theo đúng tên bảng để có thể xem trực tiếp trên trình duyệt:
+
+| Tên bảng | Đường dẫn tệp | Số phân mảnh | Số dòng | Dung lượng | Khóa chính và nội dung |
+|---|---|---:|---:|---:|---|
 {rows_md}
 
-## Cách tải bằng `datasets`
+## Cách tải dữ liệu trong Python
+
+Sử dụng thư viện `datasets` để tải từng bảng theo tham số `name`:
 
 ```python
 from datasets import load_dataset
 
 papers = load_dataset("nquocdat06/arxiv-harvester-data", name="papers", split="train")
+references = load_dataset("nquocdat06/arxiv-harvester-data", name="references", split="train")
 predictions = load_dataset("nquocdat06/arxiv-harvester-data", name="predictions", split="train")
 ```
+
+## Nhóm thực hiện
+
+- Nguyễn Quốc Đạt (24120282): dải mã arXiv từ 2412.18848 đến 2501.02641
+- Nguyễn Đình Tuấn (24120237): dải mã arXiv từ 2502.03235 đến 2502.08234
+- Trần Nguyên Tân (24120438): dải mã arXiv từ 2407.12839 đến 2407.17838
+- Dương Phan Minh Trí (24120470): dải mã arXiv từ 2406.17938 đến 2407.02838
+- Trịnh Vỹ Triết (24120474): dải mã arXiv từ 2406.12938 đến 2406.17937
 """
 
 
