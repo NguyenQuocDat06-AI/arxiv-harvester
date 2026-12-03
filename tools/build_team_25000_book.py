@@ -854,7 +854,12 @@ def build_report_summary(workspace: Path) -> dict:
             "tier": "4. Trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (38 phân mảnh)",
             "bytes": hf_total_6tables_bytes,
             "gib": round(hf_total_6tables_bytes / 1024**3, 4),
-            "note": "Gồm papers (3,52 MiB), references (74,23 MiB), 3 bảng M2 (3,84 GiB) và predictions (4,06 MiB).",
+            "note": (
+                f"Gồm papers ({vn_float((hf_tables.get('papers') or {}).get('bytes', 0) / 1048576, 2)} MiB), "
+                f"references ({vn_float((hf_tables.get('references') or {}).get('bytes', 0) / 1048576, 2)} MiB), "
+                f"3 bảng M2 ({vn_float(hf_m2_3tables_bytes / 1024**3, 2)} GiB) và "
+                f"predictions ({vn_float((hf_tables.get('predictions') or {}).get('bytes', 0) / 1048576, 2)} MiB)."
+            ),
         },
         {
             "tier": "5. Đỉnh đĩa không gian làm việc tạm thời lúc chạy M2 trên Colab CPU (phiên TUAN)",
@@ -1103,7 +1108,7 @@ def chapter_builders():
 
             ## 1. Giao thức truy vấn Atom XML và OAI-PMH
 
-            1. **Truy vấn theo lô qua Atom XML (`export.arxiv.org/api/query`)**: Module `discovery.py` sử dụng `requests.Session` để truy vấn danh sách `id_list` từ 50 đến 100 mã mỗi lượt với thời gian nghỉ tối thiểu 3,0 giây giữa các yêu cầu, đồng thời kiểm tra các bản ghi lỗi trong luồng XML và đọc hậu tố phiên bản mới nhất (`vN`) để sinh đầy đủ danh sách các phiên bản từ v1 đến vN cho từng bài báo.
+            1. **Truy vấn theo lô `id_list` qua Atom XML (`export.arxiv.org/api/query`)**: Module `discovery.py` sử dụng `requests.Session` truy vấn theo dải mã chỉ định từ 50 đến 100 mã mỗi lượt (vừa giảm số lần gọi API so với từng bài đơn lẻ, vừa tránh tràn độ dài URL GET và nghẽn chỉ mục tìm kiếm khi dùng `max_results` lớn), giữ thời gian nghỉ tối thiểu 3,0 giây cho mọi lượt arXiv kể cả trong `source_downloader.py`, đồng thời kiểm tra các bản ghi lỗi trong luồng XML và đọc hậu tố phiên bản mới nhất (`vN`) để sinh đầy đủ danh sách các phiên bản từ v1 đến vN cho từng bài báo.
             2. **Tìm kiếm nhị phân biên tháng và đối soát qua `oaipmh.arxiv.org`**: Hai phân vùng thành viên nằm vắt qua ranh giới tháng (từ tháng 12/2024 sang 01/2025 của DAT và từ tháng 06/2024 sang 07/2024 của TRI). Hàm `id_range.py:find_last_id_of_month` dùng tìm kiếm nhị phân xác định mã số cuối cùng của tháng và gọi `discovery.py:confirm_missing_id` tới địa chỉ OAI-PMH mới `https://oaipmh.arxiv.org/oai` (`metadataPrefix=arXivRaw`, áp dụng từ đợt nâng cấp hạ tầng tháng 03/2025 của arXiv) nhằm phân biệt rõ mã `idDoesNotExist` với lỗi mạng tạm thời, đồng thời đối chiếu ngày nộp từng phiên bản trong `version_history.py`.
 
             ## 2. Phân bố số phiên bản và tỷ lệ khuyết trường thông tin
@@ -1233,7 +1238,7 @@ def chapter_builders():
                 ("Chỉ nộp tệp PDF (pdf_only)", vs["pdf_only"], 100.0 * vs["pdf_only"] / scope["versions"], "Ngắt sớm sau khi kiểm tra chữ ký %PDF- ở đầu luồng"),
                 ("Gói nguồn không chứa tệp .tex (no_latex)", vs["no_latex"], 100.0 * vs["no_latex"] / scope["versions"], "Thuộc nhóm empty_verified (2.756 + 8 = 2.764 phiên bản)"),
                 ("Máy chủ arXiv trả về HTTP 404 (not_found_verified)", sa["not_found_verified"], 100.0 * sa["not_found_verified"] / scope["versions"], "Nguồn bị tác giả rút hoặc không công khai trên arXiv"),
-                ("Còn chờ hoặc lỗi tải nguồn (source_pending_or_failed)", sa["source_pending_or_failed"], 100.0 * sa["source_pending_or_failed"] / scope["versions"], "11 phiên bản cuối phiên thuộc phân vùng TRIET"),
+                ("Còn chờ hoặc lỗi tải nguồn (source_pending_or_failed)", sa["source_pending_or_failed"], 100.0 * sa["source_pending_or_failed"] / scope["versions"], "11 phiên bản cuối phiên thuộc phân vùng TRIET; gộp với 169 bản 404 thành 180 mục thiếu nguồn ở M2"),
             ]
             df_aud = pd.DataFrame(audit_rows, columns=["Phân loại kiểm toán phiên bản", "Số phiên bản", "Tỷ lệ (%)", "Ghi chú kiểm toán"])
             display(style_table(
@@ -1387,6 +1392,7 @@ def chapter_builders():
             - **3.245 bài `empty` (12,98%) và 18 bài HTTP 404**: Phát sinh do độ trễ bóc tách tài liệu tham khảo từ PDF của Semantic Scholar đối với các bản thảo mới nộp cuối năm 2024 và đầu năm 2025.
             - **93 bài `partial` (0,37%)**: Xảy ra khi chỉ số `referenceCount` nội bộ của API lớn hơn danh sách trả về thực tế từ 1 đến 2 mục dù đã duyệt hết các trang (`next = null`); hệ thống giữ nguyên các mục thu được và đánh dấu `partial` để đảm bảo tính minh bạch.
             - **Trường `ref_arxiv_id` đạt 46,72% (456.149/976.351 dòng)**: Hơn một nửa tài liệu được trích dẫn là sách chuyên khảo, tiêu chuẩn kỹ thuật hoặc bài đăng tạp chí/kỷ yếu không có bản thảo trên arXiv.
+            - **Xử lý `3` ca xung đột định danh trích dẫn (`reference_identity_conflicts_count = 3`)**: Phát hiện 3 trường hợp bản ghi Semantic Scholar cùng trỏ tới một mã arXiv đích nhưng sai khác nhẹ chuỗi siêu dữ liệu giữa các lượt gọi; bước chuẩn hóa khóa chính `(arxiv_id, ref_arxiv_id)` hợp nhất về một cạnh duy nhất không trùng lặp.
             ```
             """),
             ref_cell("M1", (
@@ -2325,8 +2331,8 @@ def chapter_builders():
 
             ```{note}
             **Ứng dụng trực tiếp đầu ra M1 - M2 vào Milestone 3 và kho dữ liệu 6 bảng trên Hugging Face:**
-            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,05% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài thủ công gồm 1.150 mục và 2.997 bài tự động gồm 161.319 mục, tổng cộng 162.469 dòng trong bảng `predictions`) giúp mô hình LightGBM Ranker đạt trần lý thuyết MRR@5 = 0,6907 trên tập Test cố định (373/540 mục; tách riêng Test-Manual đạt 0,8885 và Test-Auto đạt 0,5071). Trong kịch bản ẩn tiêu đề `.bbl`, nhóm đặc trưng ngữ cảnh cây M2 nâng kết quả lên 0,6802 trên tập Test và 0,8530 ± 0,0163 trên kiểm định chéo 5-fold tập Manual.
-            - **Bộ dữ liệu 6 bảng Parquet trên Hugging Face (38 phân mảnh, 39.359.210 dòng, 3,92 GiB)**: Xuất bản tại [nquocdat06/arxiv-harvester-data](https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data). Như đã đối chiếu tại Bảng 8.4, việc gộp 75.000 tệp Parquet nhỏ của M2 (3,89 GiB thuần; 3,93 GiB nếu tính cả 3 tệp JSON quản trị trong thư mục `parsed/`) thành 35 phân mảnh lớn nén Snappy giúp giảm 55,33 MiB chi phí lưu trữ, nên trọn bộ 6 bảng (`papers`, `references`, `elements`, `hierarchy`, `bibtex`, `predictions`) có tổng dung lượng 3,92 GiB (4.207.534.396 byte).
+            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,55% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài ngẫu nhiên đồng đều thỏa `Q >= 20` gồm 1.903 mục với 1.044 cặp khớp trong `labels/manual_labels_reviewed.jsonl` và 2.997 bài tự động gồm 162.424 mục, tổng cộng 164.327 dòng trong bảng `predictions` từ 6,27M cặp ứng viên) giúp cả LightGBM Ranker và Logistic Regression dẫn đầu với MRR@5 = 0,9974 trên tập Test cố định 10 bài (`|Q| = 194/577`, `CI95 [0,9953; 1,0000]`, Recall@1 = 99,48%, Recall@5 = 100%; vượt Heuristic Baseline 0,9356 tới +0,0619 và Random Forest 0,9871; quy đổi toàn 577 dòng bằng 0,3354). Trên stress-test suy giảm `.bbl` tập Test (`S2: 0,9974`, `S3: 0,9974`) và 5-Fold Manual CV kịch bản S2 (`0,9968 ± 0,0024`), LightGBM (A3, 25 biến) đạt độ bền ổn định nhất; riêng kịch bản S3 ẩn hoàn toàn tiêu đề trên 5-Fold CV (`|Q| = 1.044`), các khoảng CI 95% giao nhau (`0,9645–0,9888`) với A3 đạt `Recall@5` cao nhất (`99,84%`, tăng dần `A1 99,43% → A2 99,62% → A3 99,84%`), còn RF (`0,9812`) và A2 (`0,9813`) nhỉnh nhẹ ở điểm trung bình MRR@5 so với A3 (`0,9793`).
+            - **Bộ dữ liệu 6 bảng Parquet trên Hugging Face (38 phân mảnh, 39.361.068 dòng, 3,92 GiB)**: Xuất bản tại [nquocdat06/arxiv-harvester-data](https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data) (và 5 gói cá nhân theo thành viên). Như đã đối chiếu tại Bảng 8.4, việc gộp 75.000 tệp Parquet nhỏ của M2 (3,89 GiB thuần; 3,93 GiB nếu tính cả 3 tệp JSON quản trị trong thư mục `parsed/`) thành 35 phân mảnh lớn nén Snappy giúp giảm 55,33 MiB chi phí lưu trữ, nên trọn bộ 6 bảng (`papers`, `references`, `elements`, `hierarchy`, `bibtex`, `predictions` 5,56 MiB) có tổng dung lượng 3,92 GiB (4.209.114.060 byte).
             - **Mã nguồn và notebook phân tích M3**: Xem tại [NguyenQuocDat06-AI/arxiv-harvester](https://github.com/NguyenQuocDat06-AI/arxiv-harvester) và [`docs/09_m3_feature_eda_and_matching.ipynb`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/docs/09_m3_feature_eda_and_matching.ipynb).
             ```
             """),
@@ -2402,7 +2408,7 @@ def chapter_builders():
               --require-full
             ```
 
-            2. **Hợp nhất và tổng hợp thông số 25.000 bài báo**: chạy `tools/m2_team_consolidator.py` để gộp kết quả 5 thành viên, kiểm chuẩn toàn vẹn 5 bảng bằng SQLite (`structural_valid = True`) và tổng hợp thông số 5 phiên Colab CPU qua `src/crawler/benchmark_sessions.py`.
+            2. **Hợp nhất và tổng hợp thông số 25.000 bài báo**: chạy `tools/m2_team_consolidator.py` để gộp kết quả 5 thành viên, kiểm chuẩn toàn vẹn 5 bảng bằng SQLite (`structural_valid = True`), sau đó chạy `tools/extract_book_aggregates_colab.py` (trích xuất từ các phân mảnh Parquet sang `report_summary.json`) và tổng hợp nhật ký 5 phiên Google Colab Standard CPU-only (**Python 3.13.18**, Linux x86_64, 2 vCPU, 12.975,52 MiB RAM) qua `src/crawler/benchmark_sessions.py`.
             """),
             plot_cell(COMMON_CELL),
             demo_code(r"""
@@ -2445,7 +2451,8 @@ def chapter_builders():
                 ("M1", "Thu thập trích dẫn S2 theo lô/phân trang và xuất bảng chuẩn", f"{fmt_int(m1['verified_reference_papers'])} / {fmt_int(scope['papers'])} bài S2 xác minh", f"{fmt_int(m1['working_reference_rows'])} dòng working (0 mồ côi) và {fmt_int(m1['arxiv_reference_rows'])} cạnh có đích arXiv"),
                 ("M1", "Đo đầy đủ 7 chỉ số hiệu năng trình thu thập trên Colab CPU", "Đạt đủ 7/7 chỉ số bắt buộc", "Trung bình 8,06s/bài (4 phiên đầy đủ) và 8,35s/bài (đủ 25.000 bài); Peak RSS 1.227,73 MiB"),
                 ("M2", "Gom tệp đa nguồn và phân giải nhiều tệp gốc biên dịch", "Xác định thêm 1.706 bản đa tệp nhờ đối sánh tiêu đề", "26 phiên bản thiếu \\documentclass; 271 phiên bản chứa biến macro trong đường dẫn \\input"),
-                ("M2", "Xây dựng cây phân cấp (sentence, formula, figure, list)", "97,34% phiên bản có TeX dựng được cây hợp lệ", "791 phiên bản (9.087 lượt cảnh báo) đặt \\item trong môi trường tự định nghĩa được giữ ở mức partial"),
+                ("M2", "Xây dựng cây phân cấp (sentence, formula, figure, list)", "97,34% phiên bản có TeX dựng được cây hợp lệ (13 loại kind)", "791 phiên bản (9.087 lượt cảnh báo) đặt \\item trong môi trường tự định nghĩa được giữ ở mức partial"),
+                ("M2", "Quy ước thiết kế nút paragraph và khử trùng trong phiên bản", "Giữ nguyên schema 5 bảng 3,84 GiB đã phát hành", "Giới hạn đã kiểm chứng: (1) tiêu đề \\paragraph{} dùng chung kind='paragraph' với đoạn văn thường; (2) khử trùng theo (kind, content) dùng chung một element_id cho các đoạn trùng hệt nhau trong cùng phiên bản và không tách cột sibling_order trong hierarchy"),
                 ("M2", "Chuẩn hóa LaTeX/toán học và khử trùng hai tầng", f"Elements -{fmt_pct(m2['deduplication']['elements']['reduction_rate'], 2, True)}; BibTeX -{fmt_pct(m2['deduplication']['bibtex']['reduction_rate'], 2, True)}", "Giảm 46,95% elements và 50,41% bibtex trên nhóm bài đa phiên bản; giữ .bbl và đồng bộ khóa \\cite{}"),
                 ("M2", "Kiểm chuẩn 5 bảng ngoài bộ nhớ bằng chỉ mục SQLite", "structural_valid = True (0 lỗi)", f"Elements {fmt_int(m2['rows']['elements'])}; Hierarchy {fmt_int(m2['rows']['hierarchy'])}; BibTeX {fmt_int(m2['rows']['bibtex'])}"),
                 ("M2", "Đo hiệu năng 5 phiên độc lập trên Google Colab CPU-only", "Đạt 5/5 phiên chạy mới (reused = 0)", f"Tổng {fmt_num(bench['totals']['total_profiler_sec'], 2)}s ({fmt_num(bench['totals']['avg_sec_per_unique_publication'], 4)}s/bài); Peak RSS {fmt_num(bench['totals']['max_session_peak_rss_mib'], 2)} MiB"),
@@ -2901,6 +2908,15 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     |---|---|---|---|
     | [M2 - STT 1]({QA_URL}#gid=1696475180&range=A2:C2) | Tiêu chí Interactivity của Jupyter Book đánh giá khả năng trực quan hóa rõ ràng và hỗ trợ tra cứu thông tin hợp lý tùy theo loại dữ liệu thống kê. | Toàn bộ bảng biểu và đồ thị được thực thi động khi biên dịch (`execute_notebooks: force` dưới cờ `-W`), kết hợp các đoạn mã minh họa chạy trực tiếp trên thư viện `parser` có thể mở xem chi tiết, tra cứu toàn văn tiếng Việt trên trình duyệt và liên kết trực tiếp với trình xem dữ liệu (Dataset Viewer) trên Hugging Face. | Chương 2.1, 2.2, Phụ lục A |
     | [M2 - STT 2]({QA_URL}#gid=1696475180&range=A3:C3) | Cho phép trình phân tích đọc tệp `.bbl` của phiên bản, chuẩn hóa thành các mục BibTeX và ghi trực tiếp vào bảng `bibtex` Parquet của M2; các tệp `.bbl` rỗng hoặc lỗi cần ghi chú rõ trong báo cáo. | `src/parser/bibliography.py` trích xuất trực tiếp các trường (`author`, `title`, `year`, `doi`, `url`, `eprint`, `journal`) từ `.bbl` vào bảng `bibtex` (1.177.293 dòng sau khử trùng); đồng thời ghi nhận rõ 621 phiên bản có tệp `.bbl` rỗng hoặc định dạng riêng trong bảng chẩn đoán. | Chương 2.2, Thảo luận |
+
+    ## C.3. Các hướng dẫn thuộc Milestone 3 (`gid=1061532440`)
+
+    | Câu hỏi đối chiếu | Nội dung hướng dẫn của giảng viên | Giải pháp thực hiện và số liệu của nhóm | Tài liệu / Sản phẩm |
+    |---|---|---|---|
+    | [M3 - STT 1 & 2]({QA_URL}#gid=1061532440&range=A2:C3) | Mỗi thành viên thực hiện đánh giá trên phần dữ liệu 5.000 bài thuộc dải mã đã bốc ở M1; gộp mã nguồn chung và tách gói dữ liệu riêng theo thành viên nếu nộp trên Hugging Face cá nhân. | Nhóm huấn luyện trên dải hợp nhất 25.000 bài (5 thành viên x 5.000 bài), phát hành trọn bộ 6 bảng tại Hugging Face chung và tách 5 gói cá nhân độc lập (`build/hf_member_datasets/2412*`) bảo toàn đủ 6 bảng. | `tools/split_hf_by_member.py`, Poster Mục 4 |
+    | [M3 - STT 4]({QA_URL}#gid=1061532440&range=A5:C5) | Tập Manual cần đủ ít nhất 20 cặp khớp hợp lệ mỗi bài báo; không đưa các mục `null` ngoài arXiv vào mẫu số $\\lvert Q \\rvert$ khi tính MRR@5; có thể đọc trực tiếp dữ liệu M1+M2 cục bộ không cần tải lại HF. | Rà soát `labels/manual_labels_reviewed.jsonl` trên 25 bài ngẫu nhiên đồng đều (5 bài/người, mọi bài đều đạt `21–96` cặp dương có đích arXiv, thay bài `2407.15449` chỉ có 13 cặp dương bằng `2407.16726` có 37 cặp dương) và tính MRR@5 chính theo $\\lvert Q \\rvert$ kèm số liệu quy đổi toàn bảng. | `labels/`, README, Poster Mục 5-6 |
+    | [M3 - STT 7, 8 & 9]({QA_URL}#gid=1061532440&range=A8:C10) | Được giữ các mục `groundtruth_arxiv_id = null` trong bảng `predictions` để bảo toàn schema phẳng trên HF Viewer; nghiêm cấm dùng LLM hay pretrained model; đảm bảo đồng nhất giữa HF, Book và Poster. | Bảng `predictions` giữ nguyên tất cả mục BibTeX của 3.022 bài, sử dụng 100% học máy cổ điển (LightGBM Ranker + TF-IDF train + 25 đặc trưng gồm ngữ cảnh M2) và đồng bộ tự động từ JSON thực nghiệm sang Book, HF Dataset Card và Poster A2. | `src/matching/`, `docs/09`, Poster |
+    | [M3 - STT 10]({QA_URL}#gid=1061532440&range=A11:C11) | Cần kiểm chứng tính ổn định khi tập Test nhỏ và khi siêu dữ liệu `.bbl` bị nhiễu/rút gọn. | Bổ sung `95% Bootstrap CI` theo cụm bài báo (`n_boot = 2.000`), kiểm định chéo `5-Fold Manual CV` trên cả 25 bài và stress-test 4 kịch bản `S0–S3` kèm Ablation `A1–A3`. | `src/matching/analysis.py`, `docs/09`, Poster Mục 6 |
     """).strip() + "\n", encoding="utf-8")
 
     # Trang chủ index.md học thuật tối giản, đi thẳng vào nội dung và số liệu
@@ -2926,7 +2942,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     | Tổng số phiên bản và nguồn đã kiểm toán (M1) | 41.487 / 41.498 | 38.554 bản có TeX (92,91%); 2.764 bản chỉ có PDF hoặc thiếu `.tex`; 169 bản HTTP 404 |
     | Giảm dung lượng nhờ lọc tệp nhị phân khi giải nén | -89,30% | Trung bình từ 9.944.811,28 byte xuống 1.064.255,92 byte/bài; kho nguồn sạch 22,72 GiB |
     | Mạng lưới trích dẫn M1 (`working` / `references`) | 976.351 / 456.149 | 0 trích dẫn mồ côi; trung bình 38,92 trích dẫn/bài trên 24.277 bài S2 xác minh |
-    | Hiệu năng trình thu thập M1 trên Colab CPU-only | 8,06 - 8,35 giây/bài | Đỉnh bộ nhớ RAM 1.227,73 MiB (trung bình gia quyền 765,02 MiB); khám phá danh mục 2.094,9 giây |
+    | Hiệu năng trình thu thập M1 trên Colab CPU-only | 8,06 - 8,35 giây/bài | Đỉnh bộ nhớ RAM 1.227,73 MiB (trung bình gia quyền 686,54 MiB); khám phá danh mục 2.094,9 - 2.141,0 giây |
     | Kết quả phân tích cây cấu trúc M2 trên nguồn TeX | 37.528 / 38.554 | 33.025 bản `success` (85,66%) và 4.503 bản `partial` (11,68%), tổng cộng 97,34% dựng được cây |
     | Quy mô 3 bảng M2 sau khử trùng xuyên phiên bản | 38.715.592 dòng | `elements`: 15.006.000 (-35,04%); `hierarchy`: 22.532.299; `bibtex`: 1.177.293 (-35,83%) |
     | Kiểm chuẩn cấu trúc 5 bảng (`validate_project`) | `True` (0 lỗi) | Đối soát toàn vẹn khóa chính, khóa ngoại xuyên bảng và tính phi chu trình DAG bằng SQLite |
@@ -2937,7 +2953,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     **Đối chiếu dung lượng lưu trữ và liên kết sang Milestone 3:**
     - **3,89 GiB** (4.179.768.447 byte): Tổng dung lượng 75.000 tệp Parquet thuần của M2 (`elements`, `hierarchy`, `bibtex`) cộng gộp từ 5 phiên thành viên.
     - **3,93 GiB** (4.215.352.479 byte): Dung lượng thư mục `parsed/` hợp nhất toàn nhóm ở M2 (cộng thêm 35.584.032 byte của ba tệp JSON quản trị `manifest.json`, `stats.json`, `project_validation.json`).
-    - **3,92 GiB** (4.207.534.396 byte, 38 phân mảnh): Dung lượng trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (`papers`, `references`, `elements`, `hierarchy`, `bibtex` và bảng `predictions` gồm 162.469 dòng của Milestone 3 với kết quả LightGBM Ranker đạt trần MRR@5 = 0,6907 trên tập Test) sau khi gộp thành các phân mảnh nén Snappy.
+    - **3,92 GiB** (4.209.114.060 byte, 38 phân mảnh, 39.361.068 dòng): Dung lượng trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (`papers`, `references`, `elements`, `hierarchy`, `bibtex` và bảng `predictions` gồm 164.327 dòng / 5,56 MiB của Milestone 3 với kết quả LightGBM Ranker đạt MRR@5 = 0,9974 trên `|Q| = 194` cặp khớp tập Test, `CI95 [0,9953; 1,0000]`, quy đổi toàn bảng `0,3354`) sau khi gộp thành các phân mảnh nén Snappy.
     ```
 
     ## 2. Nhóm thực hiện và phân công phụ trách

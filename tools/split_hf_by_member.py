@@ -27,6 +27,7 @@ from tools.package_hf_dataset import (
     _cast_batch_to_schema,
     _fmt_int_vi,
     _fmt_mib_vi,
+    hf_size_category,
     validate_hf_staging,
 )
 from tools.upload_hf_dataset import resolve_hf_token, upload_staging
@@ -166,6 +167,7 @@ def build_member_dataset_card(
     total_rows = sum(st["rows"] for st in table_stats.values())
     total_shards = sum(st["shards"] for st in table_stats.values())
     total_mib = _fmt_mib_vi(sum(st["bytes"] for st in table_stats.values()))
+    size_tag = hf_size_category(total_rows)
     return f"""---
 configs:
 {yaml_configs}
@@ -182,7 +184,7 @@ tags:
 - bibtex
 - reference-matching
 size_categories:
-- 1K<n<10K
+- {size_tag}
 ---
 
 # Bộ dữ liệu arXiv Harvester của sinh viên {meta['name']} ({member_id})
@@ -203,6 +205,11 @@ Phần dữ liệu cá nhân gồm tổng cộng {_fmt_int_vi(total_rows)} dòng
 | Tên bảng | Đường dẫn tệp | Số phân mảnh | Số dòng | Dung lượng | Khóa chính và nội dung |
 |---|---|---:|---:|---:|---|
 {rows_md}
+
+## Định dạng nhãn và quy ước `|Q|`
+
+- Dữ liệu `predictions` lọc đúng dải `arxiv_id` phụ trách của sinh viên từ bộ chia toàn nhóm `train`/`valid`/`test` (theo Q&A Milestone 3 STT 9).
+- Chỉ số `MRR@5` chính tính trên các mục có `groundtruth_arxiv_id` hợp lệ (`|Q|`, theo Q&A STT 4), trong khi các mục ngoài arXiv giữ nguyên với giá trị `null` và báo cáo kèm tỷ lệ quy đổi toàn bảng.
 
 ## Cách tải dữ liệu trong Python
 
@@ -246,6 +253,8 @@ def build_slices_hub_readme(
         )
     table_md = "\n".join(summary_rows)
 
+    total_all_rows = sum(sum(t["rows"] for t in m["tables"].values()) for m in member_manifests.values())
+    size_tag = hf_size_category(total_all_rows)
     return f"""---
 configs:
 {yaml_configs}
@@ -256,6 +265,8 @@ tags:
 - latex
 - bibtex
 - reference-matching
+size_categories:
+- {size_tag}
 ---
 
 # arXiv Harvester — 5 Gói Dữ Liệu Tách Riêng Theo Thành Viên (5.000 bài/bạn)

@@ -148,6 +148,23 @@ def _fmt_mib_vi(num_bytes: int) -> str:
     return s.replace(",", "X").replace(".", ",").replace("X", ".") + " MiB"
 
 
+def hf_size_category(total_rows: int) -> str:
+    """Trả về thẻ `size_categories` chuẩn Hugging Face Hub dựa trên tổng số dòng thực tế."""
+    if total_rows >= 100_000_000:
+        return "100M<n<1B"
+    if total_rows >= 10_000_000:
+        return "10M<n<100M"
+    if total_rows >= 1_000_000:
+        return "1M<n<10M"
+    if total_rows >= 100_000:
+        return "100K<n<1M"
+    if total_rows >= 10_000:
+        return "10K<n<100K"
+    if total_rows >= 1_000:
+        return "1K<n<10K"
+    return "n<1K"
+
+
 def build_dataset_card(table_stats: dict[str, dict[str, Any]]) -> str:
     """Sinh Hugging Face Dataset Card (README.md) kèm YAML configs chuẩn cho 6 bảng."""
     yaml_configs = "\n".join(
@@ -161,6 +178,7 @@ def build_dataset_card(table_stats: dict[str, dict[str, Any]]) -> str:
     total_rows = sum(st["rows"] for st in table_stats.values())
     total_shards = sum(st["shards"] for st in table_stats.values())
     total_gib = f"{sum(st['bytes'] for st in table_stats.values()) / (1024 ** 3):.2f}".replace(".", ",")
+    size_tag = hf_size_category(total_rows)
     return f"""---
 configs:
 {yaml_configs}
@@ -177,7 +195,7 @@ tags:
 - bibtex
 - reference-matching
 size_categories:
-- 10K<n<100K
+- {size_tag}
 ---
 
 # Bộ dữ liệu arXiv Harvester (25.000 bài báo)
@@ -198,6 +216,12 @@ Toàn bộ dữ liệu gồm {_fmt_int_vi(total_rows)} dòng chia thành {total_
 | Tên bảng | Đường dẫn tệp | Số phân mảnh | Số dòng | Dung lượng | Khóa chính và nội dung |
 |---|---|---:|---:|---:|---|
 {rows_md}
+
+## Định dạng nhãn và quy ước đánh giá MRR@5
+
+- **Tập gán nhãn đầu vào (`labels/manual_labels_reviewed.jsonl`)**: Lưu một JSON object mỗi dòng với các trường `arxiv_id`, `member_id`, `citation_key`, `groundtruth_arxiv_id` (`null` nếu ngoài arXiv), `match_reason`, `confidence`, `machine_guess`, `changed_from_auto` và `audit_note`.
+- **Bảng `predictions`**: Chỉ chứa các bài nằm trong tập `train`, `valid` hoặc `test` đã gán nhãn (chia theo đơn vị `arxiv_id`, mỗi thành viên đóng góp 1 bài Manual + 1 bài Auto vào `test` và tương tự cho `valid`).
+- **Quy ước `|Q|` (Q&A Milestone 3 STT 4 và STT 8)**: Chỉ số `MRR@5` chính được tính trên tập các mục có `groundtruth_arxiv_id` hợp lệ (các mục `null` được giữ nguyên trong bảng `predictions` để bảo toàn đủ mọi BibTeX entry của từng bài và báo cáo riêng qua tỷ lệ quy đổi toàn bảng `mrr_at_5_all_rows`).
 
 ## Cách tải dữ liệu trong Python
 

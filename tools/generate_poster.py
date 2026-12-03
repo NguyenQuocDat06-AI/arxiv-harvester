@@ -1,20 +1,24 @@
-"""Sinh Poster học thuật 1 trang khổ đứng A2 (420mm x 594mm) phong cách tối giản, chuẩn mực khoa học."""
+"""Sinh Poster báo cáo hội nghị khoa học 1 trang khổ đứng A2 (420mm x 594mm) với typo, toán học STIX và hình vẽ nâng cao."""
 from __future__ import annotations
 
 import argparse
 from decimal import Decimal, ROUND_HALF_UP
 import json
+import math
 from pathlib import Path
+import re
 from typing import Any
 
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib import font_manager
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 from PIL import Image, ImageFont
+import pyarrow.parquet as pq
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -26,21 +30,48 @@ from pptx.util import Inches, Pt
 A2_WIDTH_IN = 420.0 / 25.4   # 16.5354 in
 A2_HEIGHT_IN = 594.0 / 25.4  # 23.3858 in
 
-# Bảng màu học thuật tối giản, điềm đạm (1 màu chủ đạo Navy + thang xám trung tính)
-NAVY = RGBColor(0x1B, 0x36, 0x5D)          # #1B365D
-STEEL = RGBColor(0x3B, 0x6E, 0x8C)         # #3B6E8C
-CANVAS_BG = RGBColor(0xF5, 0xF7, 0xFA)     # #F5F7FA
-HEADER_BAND = RGBColor(0xED, 0xF2, 0xF7)   # #EDF2F7
-SUBTLE_BG = RGBColor(0xF8, 0xFA, 0xFC)     # #F8FAFC
-TOTAL_BG = RGBColor(0xEA, 0xEF, 0xF5)      # #EAEFF5
+# Bảng màu chuẩn bộ nhận diện Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM (#003F88) trên nền giấy trắng
+HCMUS_BLUE = RGBColor(0x00, 0x3F, 0x88)     # #003F88
+TITLE_NAVY = RGBColor(0x00, 0x28, 0x55)     # #002855
+STEEL = RGBColor(0x2B, 0x6C, 0xB0)          # #2B6CB0
+ACCENT_TEAL_RGB = RGBColor(0x0D, 0x73, 0x77)  # #0D7377
+CODE_BLUE = RGBColor(0x0B, 0x3D, 0x6B)      # #0B3D6B
+SLATE = RGBColor(0x64, 0x74, 0x8B)          # #64748B
+LIGHT_SLATE = RGBColor(0x94, 0xA3, 0xB8)    # #94A3B8
+FOOTER_BG = RGBColor(0xF4, 0xF7, 0xFB)      # #F4F7FB
+TABLE_HDR = RGBColor(0xEB, 0xF1, 0xF8)      # #EBF1F8
+SUBTLE_BG = RGBColor(0xF8, 0xFA, 0xFC)      # #F8FAFC
+TOTAL_BG = RGBColor(0xE8, 0xF0, 0xF9)       # #E8F0F9
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-TEXT_MAIN = RGBColor(0x1A, 0x20, 0x2C)     # #1A202C
-TEXT_MUTED = RGBColor(0x4A, 0x55, 0x68)    # #4A5568
-BORDER = RGBColor(0xCB, 0xD5, 0xE0)        # #CBD5E0
-HAIRLINE = RGBColor(0xD8, 0xE1, 0xEB)      # #D8E1EB
-HEADER_SUB = RGBColor(0xCB, 0xD5, 0xE1)    # #CBD5E1
+TEXT_MAIN = RGBColor(0x1A, 0x20, 0x2C)      # #1A202C
+TEXT_MUTED = RGBColor(0x4A, 0x55, 0x68)     # #4A5568
+BORDER = RGBColor(0xCB, 0xD5, 0xE1)         # #CBD5E1
+HAIRLINE = RGBColor(0xE2, 0xE8, 0xF0)       # #E2E8F0
 
-FONT_NAME = "Arial"
+ACCENT_TEAL_HEX = "#0D7377"
+
+# Font chính thức theo nhận diện HCMUS (Segoe UI) và monospace (Consolas) cho mã/lệnh LaTeX
+FONT_NAME = "Segoe UI"
+FONT_MONO = "Consolas"
+
+# Bộ font dự phòng cục bộ trên Linux cho Matplotlib và đo kiểm kích thước văn bản chính xác
+LATO_DIR = Path("/usr/share/fonts/truetype/lato")
+LATO_REG = str(LATO_DIR / "Lato-Regular.ttf") if (LATO_DIR / "Lato-Regular.ttf").is_file() else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+LATO_BOLD = str(LATO_DIR / "Lato-Bold.ttf") if (LATO_DIR / "Lato-Bold.ttf").is_file() else "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+LATO_ITALIC = str(LATO_DIR / "Lato-Italic.ttf") if (LATO_DIR / "Lato-Italic.ttf").is_file() else "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf"
+LATO_BOLD_ITALIC = str(LATO_DIR / "Lato-BoldItalic.ttf") if (LATO_DIR / "Lato-BoldItalic.ttf").is_file() else LATO_BOLD
+MONO_REG = "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"
+MONO_BOLD = "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf"
+
+REQUIRED_LOGO_FILES = (
+    "hcmus_logo.png",
+    "fit_hcmus_logo.png",
+    "vnu_hcm_logo.png",
+    "arxiv_logo.png",
+    "github_logo.png",
+    "jupyter_logo.png",
+    "hf_logo.png",
+)
 
 MODEL_LABELS = {
     "heuristic_baseline": "Heuristic\nBaseline",
@@ -54,13 +85,11 @@ FEATURE_VI_LABELS = {
     "title_tfidf_cosine": "TF-IDF Cosine tiêu đề (1-2 gram)",
     "author_surname_recall": "Recall họ tác giả",
     "title_tfidf_rank_inv": "Hạng nghịch đảo TF-IDF trong bài",
-    "first_author_surname_match": "Khớp họ tác giả đầu",
     "cite_key_author_year_hit": "Khớp họ và năm từ khóa trích dẫn",
     "title_tfidf_margin_to_best": "Độ lệch so với TF-IDF cao nhất",
     "year_abs_diff": "Độ lệch tuyệt đối năm xuất bản",
     "author_jaccard_margin_to_best": "Độ lệch Jaccard tác giả tốt nhất",
     "hier_context_author_hit": "Họ tác giả trong câu trích dẫn (M2)",
-    "year_exact_match": "Khớp chính xác năm xuất bản",
     "hier_context_title_tfidf_cosine": "Cosine câu trích dẫn và tiêu đề (M2)",
 }
 
@@ -68,12 +97,10 @@ FEATURE_GROUP_3 = {
     "title_token_jaccard": "meta",
     "title_tfidf_cosine": "meta",
     "author_surname_recall": "meta",
-    "first_author_surname_match": "meta",
-    "cite_key_author_year_hit": "meta",
-    "year_abs_diff": "meta",
-    "year_exact_match": "meta",
     "title_tfidf_rank_inv": "pool",
+    "cite_key_author_year_hit": "meta",
     "title_tfidf_margin_to_best": "pool",
+    "year_abs_diff": "meta",
     "author_jaccard_margin_to_best": "pool",
     "hier_context_author_hit": "hier",
     "hier_context_title_tfidf_cosine": "hier",
@@ -281,19 +308,27 @@ def render_verified_qr_png(url: str, out_path: Path, scale: int = 10, quiet: int
     padded = np.zeros((33 + 2 * quiet, 33 + 2 * quiet), dtype=np.uint8)
     padded[quiet:quiet + 33, quiet:quiet + 33] = best_mat
     rgb = np.full((padded.shape[0] * scale, padded.shape[1] * scale, 3), 255, dtype=np.uint8)
-    rgb[np.repeat(np.repeat(padded == 1, scale, axis=0), scale, axis=1)] = [0x1B, 0x36, 0x5D]
+    rgb[np.repeat(np.repeat(padded == 1, scale, axis=0), scale, axis=1)] = [0x00, 0x3F, 0x88]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgb, mode="RGB").save(out_path)
     return out_path
 
 
-# ==================== BIỂU ĐỒ HỌC THUẬT TỐI GIẢN (350 DPI, TỶ LỆ 1:1) ====================
+# ==================== BIỂU ĐỒ & SƠ ĐỒ HỌC THUẬT (350 DPI, LATO + STIX MATH) ====================
+
+_LATO_LOADED = False
+
 
 def _setup_plt() -> None:
+    global _LATO_LOADED
+    if not _LATO_LOADED and LATO_DIR.is_dir():
+        for fp in sorted(LATO_DIR.glob("Lato-*.ttf")):
+            font_manager.fontManager.addfont(str(fp))
+        _LATO_LOADED = True
     plt.rcParams.update({
         "font.family": "sans-serif",
-        "font.sans-serif": ["Liberation Sans", "Arial", "DejaVu Sans"],
-        "mathtext.fontset": "dejavusans",
+        "font.sans-serif": ["Lato", "Liberation Sans", "DejaVu Sans"],
+        "mathtext.fontset": "stix",
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.edgecolor": "#94A3B8",
@@ -314,9 +349,116 @@ def render_charts(
     charts_dir.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
 
-    # 1. Hình M1-M2: Trạng thái parse & Hiệu quả khử trùng
+    # 0. Hình 1 MỚI: Sơ đồ kiến trúc 4 giai đoạn & minh họa liên kết ngữ cảnh M2 -> M3
+    fig = plt.figure(figsize=(7.62, 2.30))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 7.62)
+    ax.set_ylim(0, 2.30)
+    ax.axis("off")
+
+    lbl = m3_summary["labeling"]
+    best_model_name = m3_summary["best_model"]
+    best_test = m3_summary["models"][best_model_name]["test"]
+    meda = feature_eda["metadata_and_year_lag_eda"]
+    yl = meda["year_lag_distribution"]
+    pairs_m = m3_summary["candidate_pairs_total"] / 1_000_000.0
+
+    # Tầng trên (y = 1.24 -> 2.24): 4 khối xử lý nối mũi tên vector sắc nét
+    stage_cards = [
+        (0.04, 1.72, "M1: Thu thập đa bản", "Atom XML · OAI-PMH · S2", "Lọc ảnh tar, giữ .tex/.bib/.bbl", f"{fmt_int_vi(lbl['total_corpus_papers'])} bài · 456k refs", "#003F88", "#EBF1F8"),
+        (1.98, 1.72, "M2: Cây LaTeX & Khử", "\\documentclass · \\input", "Cây 13 loại kind · Khử 2 tầng", "15,01M nút · 1,18M bib", "#003F88", "#EBF1F8"),
+        (3.92, 1.72, "M3: Xếp hạng cổ điển", "25 biến (21 + 4 ngữ cảnh M2)", "LightGBM (lambdarank)", f"{fmt_int_vi(lbl['total_labeled_papers'])} bài · {fmt_dec_vi(pairs_m, 2)}M cặp", "#2B6CB0", "#EBF1F8"),
+        (5.86, 1.72, "Xuất bản & Kiểm chuẩn", "6 bảng Parquet (Snappy)", "Kiểm chứng DAG qua SQLite", "38 shards · 3,92 GiB", ACCENT_TEAL_HEX, "#E6F4F4"),
+    ]
+    for idx, (bx, bw, title, l1, l2, metric, hdr_col, bg_col) in enumerate(stage_cards):
+        by, bh = 1.24, 1.00
+        card = FancyBboxPatch(
+            (bx, by), bw, bh,
+            boxstyle="round,pad=0.0,rounding_size=0.05",
+            facecolor="white", edgecolor="#CBD5E1", linewidth=0.9, zorder=2,
+        )
+        ax.add_patch(card)
+        hdr = FancyBboxPatch(
+            (bx, by + bh - 0.27), bw, 0.27,
+            boxstyle="round,pad=0.0,rounding_size=0.04",
+            facecolor=hdr_col, edgecolor=hdr_col, linewidth=0.6, zorder=3,
+        )
+        ax.add_patch(hdr)
+        # Che bo góc dưới của thanh tiêu đề
+        ax.add_patch(FancyBboxPatch(
+            (bx, by + bh - 0.27), bw, 0.12,
+            boxstyle="square,pad=0.0", facecolor=hdr_col, edgecolor="none", zorder=3,
+        ))
+        ax.text(bx + bw / 2, by + bh - 0.135, title, ha="center", va="center", fontsize=8.0, fontweight="bold", color="white", zorder=4)
+        ax.text(bx + bw / 2, by + 0.56, l1, ha="center", va="center", fontsize=7.1, color="#1A202C", zorder=4)
+        ax.text(bx + bw / 2, by + 0.37, l2, ha="center", va="center", fontsize=7.0, color="#4A5568", zorder=4)
+        badge = FancyBboxPatch(
+            (bx + 0.08, by + 0.06), bw - 0.16, 0.20,
+            boxstyle="round,pad=0.0,rounding_size=0.03",
+            facecolor=bg_col, edgecolor="none", zorder=3,
+        )
+        ax.add_patch(badge)
+        ax.text(bx + bw / 2, by + 0.16, metric, ha="center", va="center", fontsize=7.0, fontweight="bold", color=hdr_col, zorder=4)
+
+        if idx < 3:
+            ax.add_patch(FancyArrowPatch(
+                (bx + bw + 0.03, by + 0.50), (bx + bw + 0.19, by + 0.50),
+                arrowstyle="-|>,head_length=4.5,head_width=3.2",
+                color="#003F88", linewidth=1.35, zorder=5,
+            ))
+
+    # Tầng dưới (y = 0.04 -> 1.06): Minh họa cơ chế truy vết ngữ cảnh M2 -> M3
+    bot_bg = FancyBboxPatch(
+        (0.04, 0.04), 7.54, 1.04,
+        boxstyle="round,pad=0.0,rounding_size=0.05",
+        facecolor="#F8FAFC", edgecolor="#CBD5E1", linewidth=0.85, zorder=1,
+    )
+    ax.add_patch(bot_bg)
+    ax.text(0.18, 0.92, "Minh họa truy vết ngữ cảnh M2 sang bộ xếp hạng M3 (cứu trường hợp thiếu tiêu đề .bbl):", ha="left", va="center", fontsize=7.6, fontweight="bold", color="#003F88", zorder=3)
+
+    # Khối trái dưới: Cây M2
+    b_m2 = FancyBboxPatch((0.18, 0.14), 2.58, 0.64, boxstyle="round,pad=0.0,rounding_size=0.04", facecolor="white", edgecolor="#94A3B8", linewidth=0.8, zorder=2)
+    ax.add_patch(b_m2)
+    ax.text(0.28, 0.64, "Cây cấu trúc M2 (elements & hierarchy)", ha="left", va="center", fontsize=7.2, fontweight="bold", color="#003F88", zorder=3)
+    ax.text(0.28, 0.45, "Document → Section: Related Work", ha="left", va="center", fontsize=6.9, color="#4A5568", zorder=3)
+    ax.text(0.28, 0.25, "Sentence: \"... Vaswani \\cite{vaswani17} ...\"", ha="left", va="center", fontsize=7.0, fontweight="bold", color=ACCENT_TEAL_HEX, zorder=3)
+
+    # Mũi tên ngữ cảnh M2 -> M3
+    ax.add_patch(FancyArrowPatch(
+        (2.79, 0.46), (3.47, 0.46),
+        arrowstyle="-|>,head_length=4.2,head_width=3.0",
+        color=ACCENT_TEAL_HEX, linewidth=1.35, linestyle="--", zorder=4,
+    ))
+    ax.text(3.13, 0.62, "4 biến\nngữ cảnh", ha="center", va="center", fontsize=6.7, fontweight="bold", color=ACCENT_TEAL_HEX, zorder=4)
+
+    # Khối giữa dưới: Mục BibTeX khuyết tiêu đề + 21 biến
+    b_bib = FancyBboxPatch((3.50, 0.14), 1.68, 0.64, boxstyle="round,pad=0.0,rounding_size=0.04", facecolor="white", edgecolor="#94A3B8", linewidth=0.8, zorder=2)
+    ax.add_patch(b_bib)
+    ax.text(4.34, 0.64, "Mục BibTeX (key: vaswani17)", ha="center", va="center", fontsize=7.1, fontweight="bold", color="#003F88", zorder=3)
+    ax.text(4.34, 0.45, "Tác giả: Vaswani et al. (2017)", ha="center", va="center", fontsize=6.9, color="#1A202C", zorder=3)
+    ax.text(4.34, 0.25, "Δy + Họ + 21 biến metadata", ha="center", va="center", fontsize=6.8, color="#4A5568", zorder=3)
+
+    ax.add_patch(FancyArrowPatch(
+        (5.21, 0.46), (5.55, 0.46),
+        arrowstyle="-|>,head_length=4.2,head_width=3.0",
+        color="#003F88", linewidth=1.35, zorder=4,
+    ))
+
+    # Khối phải dưới: Top-5 ứng viên references
+    b_rank = FancyBboxPatch((5.58, 0.14), 1.88, 0.64, boxstyle="round,pad=0.0,rounding_size=0.04", facecolor="white", edgecolor=ACCENT_TEAL_HEX, linewidth=1.1, zorder=2)
+    ax.add_patch(b_rank)
+    ax.text(6.52, 0.64, "LightGBM Top-5 (predictions)", ha="center", va="center", fontsize=7.1, fontweight="bold", color=ACCENT_TEAL_HEX, zorder=3)
+    ax.text(5.68, 0.44, "#1: 1706.03762 (Khớp đúng)", ha="left", va="center", fontsize=7.0, fontweight="bold", color=ACCENT_TEAL_HEX, zorder=3)
+    ax.text(5.68, 0.25, "#2..#5: Các ứng viên references", ha="left", va="center", fontsize=6.8, color="#4A5568", zorder=3)
+
+    p0 = charts_dir / "chart_architecture.png"
+    fig.savefig(p0)
+    plt.close(fig)
+    paths["architecture"] = p0
+
+    # 1. Hình 2: Kết quả phân tích M2 & Khử trùng xuyên phiên bản (tăng wspace thoáng)
     fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(7.30, 2.86), gridspec_kw={"width_ratios": [1.26, 1.0], "wspace": 0.36}
+        1, 2, figsize=(7.62, 2.60), gridspec_kw={"width_ratios": [1.24, 1.0], "wspace": 0.48}
     )
     sc = m2_summary["m2_status_counts"]
     total_ver = sum(sc.values())
@@ -325,7 +467,7 @@ def render_charts(
         "Bán phần (partial)",
         "Chỉ có PDF (no TeX)",
         "Lỗi cú pháp (error)",
-        "Thiếu nguồn (404)",
+        "Thiếu nguồn\n(169 HTTP 404 + 11 chờ)",
     ]
     st_vals = [
         sc.get("success", 0),
@@ -334,63 +476,115 @@ def render_charts(
         sc.get("error", 0),
         sc.get("error_missing_source", 0),
     ]
-    st_cols = ["#1B365D", "#3B6E8C", "#94A3B8", "#64748B", "#CBD5E1"]
+    st_cols = ["#003F88", "#2B6CB0", "#94A3B8", "#64748B", "#CBD5E1"]
     y_pos = np.arange(len(st_labels))
     bars = ax1.barh(y_pos, st_vals, color=st_cols, height=0.58)
     ax1.set_yticks(y_pos)
-    ax1.set_yticklabels(st_labels, fontsize=8.5, color="#1A202C")
+    ax1.set_yticklabels(st_labels, fontsize=8.3, color="#1A202C")
     ax1.invert_yaxis()
-    ax1.set_xlim(0, 50000)
+    ax1.set_xlim(0, 52000)
     ax1.set_xticks([0, 15000, 30000, 45000])
     ax1.xaxis.set_major_formatter(FuncFormatter(lambda v, _: "0" if v == 0 else f"{int(v // 1000)}k"))
-    ax1.tick_params(axis="x", labelsize=8.2, colors="#4A5568")
-    ax1.set_xlabel("Số phiên bản", fontsize=8.4, color="#4A5568")
-    ax1.set_title("a) Kết quả phân tích 41.498 phiên bản (M2)", fontsize=9.3, fontweight="bold", color="#1B365D", pad=9)
-    ax1.grid(axis="x", linestyle=":", alpha=0.5, color="#CBD5E1")
+    ax1.tick_params(axis="x", labelsize=8.0, colors="#4A5568")
+    ax1.set_xlabel("Số phiên bản", fontsize=8.2, color="#4A5568")
+    ax1.set_title("(a) Trạng thái phân tích 41.498 phiên bản", fontsize=8.8, fontweight="bold", color="#003F88", pad=9)
+    ax1.grid(axis="x", linestyle=":", alpha=0.55, color="#CBD5E1")
     ax1.set_axisbelow(True)
     for b, v in zip(bars, st_vals):
         pct = v * 100.0 / total_ver
         ax1.text(
-            v + 700,
+            v + 750,
             b.get_y() + b.get_height() / 2,
             f"{fmt_int_vi(v)} ({fmt_dec_vi(pct, 1)}%)",
             va="center",
-            fontsize=8.1,
+            fontsize=7.8,
             color="#1A202C",
         )
 
     dd = m2_summary["m2_deduplication"]
-    cats = ["Elements\n(23,10M còn 15,01M)", "BibTeX\n(1,83M còn 1,18M)"]
+    cats = ["Elements\n(23,10M → 15,01M)", "BibTeX\n(1,83M → 1,18M)"]
     kept_pct = [(1.0 - dd["elements"]["reduction_rate"]) * 100.0, (1.0 - dd["bibtex"]["reduction_rate"]) * 100.0]
     rem_pct = [dd["elements"]["reduction_rate"] * 100.0, dd["bibtex"]["reduction_rate"] * 100.0]
     y2 = np.arange(len(cats))
-    ax2.barh(y2, kept_pct, height=0.44, color="#1B365D", label="Giữ lại")
+    ax2.barh(y2, kept_pct, height=0.44, color="#003F88", label="Giữ lại")
     ax2.barh(y2, rem_pct, left=kept_pct, height=0.44, color="#CBD5E1", label="Loại bỏ")
     ax2.set_yticks(y2)
-    ax2.set_yticklabels(cats, fontsize=8.3, color="#1A202C")
+    ax2.set_yticklabels(cats, fontsize=8.0, color="#1A202C")
     ax2.invert_yaxis()
     ax2.set_xlim(0, 100)
     ax2.set_xticks([0, 25, 50, 75, 100])
     ax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v)}%"))
-    ax2.tick_params(axis="x", labelsize=8.2, colors="#4A5568")
-    ax2.set_xlabel("Tỷ lệ bản ghi (%)", fontsize=8.4, color="#4A5568")
-    ax2.set_title("b) Khử trùng xuyên phiên bản", fontsize=9.3, fontweight="bold", color="#1B365D", pad=19)
-    ax2.legend(frameon=False, fontsize=8.0, ncol=2, loc="upper center", bbox_to_anchor=(0.48, 1.13))
+    ax2.tick_params(axis="x", labelsize=8.0, colors="#4A5568")
+    ax2.set_xlabel("Tỷ lệ bản ghi (%)", fontsize=8.2, color="#4A5568")
+    ax2.set_title("(b) Khử trùng xuyên phiên bản", fontsize=8.8, fontweight="bold", color="#003F88", pad=19)
+    ax2.legend(frameon=False, fontsize=7.8, ncol=2, loc="upper center", bbox_to_anchor=(0.48, 1.15))
     for i in range(2):
-        ax2.text(kept_pct[i] / 2, y2[i], f"{fmt_dec_vi(kept_pct[i], 2)}%", ha="center", va="center", fontsize=7.9, fontweight="bold", color="white")
-        ax2.text(kept_pct[i] + rem_pct[i] / 2, y2[i], f"-{fmt_dec_vi(rem_pct[i], 2)}%", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#1A202C")
+        ax2.text(kept_pct[i] / 2, y2[i], f"{fmt_dec_vi(kept_pct[i], 2)}%", ha="center", va="center", fontsize=7.8, fontweight="bold", color="white")
+        ax2.text(kept_pct[i] + rem_pct[i] / 2, y2[i], f"-{fmt_dec_vi(rem_pct[i], 2)}%", ha="center", va="center", fontsize=7.8, fontweight="bold", color="#1A202C")
     ax2.set_ylim(1.45, -0.55)
 
-    fig.subplots_adjust(left=0.21, right=0.975, top=0.83, bottom=0.17, wspace=0.39)
+    fig.subplots_adjust(left=0.22, right=0.985, top=0.82, bottom=0.18, wspace=0.48)
     p1 = charts_dir / "chart_m1_m2_overview.png"
     fig.savefig(p1)
     plt.close(fig)
     paths["m1_m2"] = p1
 
-    # 2. Hình phụ: Phân bố độ trễ năm xuất bản
-    fig, ax = plt.subplots(figsize=(3.20, 1.82))
-    yl = feature_eda["metadata_and_year_lag_eda"]["year_lag_distribution"]
-    lag_labels = ["-2", "-1", "0", "+1", "+2", "+3..4"]
+    # 2. Hình 3: EDA 2-Panel (a) ROC-AUC 10 đặc trưng + (b) Phân bố độ trễ năm (không lặp suptitle)
+    fig, (ax_auc, ax_lag) = plt.subplots(
+        1, 2, figsize=(7.62, 3.28), gridspec_kw={"width_ratios": [1.72, 1.0], "wspace": 0.24}
+    )
+    grp_colors = {"meta": "#003F88", "pool": "#2B6CB0", "hier": ACCENT_TEAL_HEX}
+    auc_by_name = {item["feature"]: item for item in feature_eda["feature_separation_auc"]}
+    showcase = [
+        "title_token_jaccard",
+        "title_tfidf_cosine",
+        "author_surname_recall",
+        "title_tfidf_rank_inv",
+        "cite_key_author_year_hit",
+        "title_tfidf_margin_to_best",
+        "year_abs_diff",
+        "author_jaccard_margin_to_best",
+        "hier_context_author_hit",
+        "hier_context_title_tfidf_cosine",
+    ]
+    items = sorted(
+        [auc_by_name[f] for f in showcase if f in auc_by_name],
+        key=lambda it: it["roc_auc"],
+        reverse=True,
+    )
+    f_labels = [FEATURE_VI_LABELS[it["feature"]] for it in items]
+    f_vals = [it["roc_auc"] for it in items]
+    f_cols = [grp_colors[FEATURE_GROUP_3[it["feature"]]] for it in items]
+    y_pos = np.arange(len(f_labels))
+    bars = ax_auc.barh(y_pos, f_vals, color=f_cols, height=0.62)
+    ax_auc.set_yticks(y_pos)
+    ax_auc.set_yticklabels(f_labels, fontsize=7.9, color="#1A202C")
+    ax_auc.invert_yaxis()
+    ax_auc.set_xlim(0.50, 1.088)
+    ax_auc.set_xticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
+    ax_auc.xaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 1)))
+    ax_auc.tick_params(axis="x", labelsize=7.8, colors="#4A5568")
+    ax_auc.grid(axis="x", linestyle=":", alpha=0.55, color="#CBD5E1")
+    ax_auc.set_axisbelow(True)
+    n_eda_pairs = feature_eda["n_candidate_pairs_analyzed"]
+    ax_auc.set_xlabel(rf"$\mathrm{{ROC\text{{-}}AUC}}$ ($N = {fmt_int_vi(n_eda_pairs)}$ cặp)", fontsize=8.0, color="#4A5568")
+    ax_auc.set_title(r"(a) $\mathrm{ROC\text{-}AUC}$ 10 đặc trưng tiêu biểu", fontsize=8.8, fontweight="bold", color="#003F88", pad=22)
+    for b, v in zip(bars, f_vals):
+        is_hier = b.get_facecolor()[:3] == tuple(int(ACCENT_TEAL_HEX[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+        ax_auc.text(
+            v + 0.007, b.get_y() + b.get_height() / 2, fmt_dec_vi(v, 4),
+            va="center", fontsize=7.5, fontweight="bold" if is_hier else "normal",
+            color=ACCENT_TEAL_HEX if is_hier else "#1A202C",
+        )
+
+    legend_handles = [
+        Patch(facecolor="#003F88", label="Metadata (M1/M2)"),
+        Patch(facecolor="#2B6CB0", label="Tương đối pool"),
+        Patch(facecolor=ACCENT_TEAL_HEX, label="Ngữ cảnh cây M2"),
+    ]
+    ax_auc.legend(handles=legend_handles, frameon=False, fontsize=7.3, ncol=3, loc="upper center", bbox_to_anchor=(0.45, 1.115), columnspacing=0.8, handletextpad=0.4)
+
+    lag_labels = ["-2", "-1", "0", "+1", "+2", "≥+3"]
     lag_pcts = [
         yl["-2"]["pct"],
         yl["-1"]["pct"],
@@ -399,200 +593,254 @@ def render_charts(
         yl["2"]["pct"],
         yl["3"]["pct"] + yl["4"]["pct"],
     ]
-    bar_cols = ["#94A3B8", "#94A3B8", "#1B365D", "#3B6E8C", "#64748B", "#94A3B8"]
+    n_lag_samples = meda["year_lag_samples"]
+    lag_ratio = int(round(yl["1"]["count"] / max(1, yl["-1"]["count"])))
+    bar_cols = ["#94A3B8", "#94A3B8", "#003F88", "#2B6CB0", "#64748B", "#94A3B8"]
     lx_pos = np.arange(len(lag_labels))
-    lbars = ax.bar(lx_pos, lag_pcts, width=0.58, color=bar_cols)
-    ax.set_xticks(lx_pos)
-    ax.set_xticklabels(lag_labels, fontsize=8.1, color="#1A202C")
-    ax.set_ylim(0, 79)
-    ax.set_yticks([0, 30, 60])
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v)}%"))
-    ax.tick_params(axis="y", labelsize=8.0, colors="#4A5568")
-    ax.set_title("Độ trễ năm BibTeX - arXiv (n = 10.516)", fontsize=8.4, fontweight="bold", color="#1B365D", pad=6)
-    ax.grid(axis="y", linestyle=":", alpha=0.5, color="#CBD5E1")
-    ax.set_axisbelow(True)
+    lbars = ax_lag.bar(lx_pos, lag_pcts, width=0.58, color=bar_cols, zorder=3)
+    ax_lag.set_xticks(lx_pos)
+    ax_lag.set_xticklabels(lag_labels, fontsize=8.0, color="#1A202C")
+    ax_lag.set_ylim(0, max(78, int(max(lag_pcts) + 14)))
+    ax_lag.set_yticks([0, 20, 40, 60])
+    ax_lag.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v)}%"))
+    ax_lag.tick_params(axis="y", labelsize=7.8, colors="#4A5568")
+    ax_lag.set_xlabel(r"$\Delta y = y_{\mathrm{bib}} - y_{\mathrm{arXiv}}$ (năm)", fontsize=8.0, color="#4A5568")
+    ax_lag.set_title(rf"(b) Độ trễ năm ($n = {fmt_int_vi(n_lag_samples)}$)", fontsize=8.8, fontweight="bold", color="#003F88", pad=22)
+    ax_lag.grid(axis="y", linestyle=":", alpha=0.55, color="#CBD5E1", zorder=1)
+    ax_lag.set_axisbelow(True)
     for b, v in zip(lbars, lag_pcts):
-        ax.text(b.get_x() + b.get_width() / 2, v + 1.8, f"{fmt_dec_vi(v, 1)}%", ha="center", va="bottom", fontsize=7.6, color="#1A202C")
-    fig.subplots_adjust(left=0.15, right=0.98, top=0.83, bottom=0.16)
-    p_lag = charts_dir / "chart_eda_year_lag.png"
-    fig.savefig(p_lag)
-    plt.close(fig)
-    paths["year_lag"] = p_lag
+        ax_lag.text(b.get_x() + b.get_width() / 2, v + 1.6, f"{fmt_dec_vi(v, 1)}%", ha="center", va="bottom", fontsize=7.3, color="#1A202C")
+    ax_lag.annotate(
+        rf"${lag_ratio}\times$ so với $-1$",
+        xy=(3.05, lag_pcts[3] + 5.0),
+        xytext=(3.95, lag_pcts[3] + 19.5),
+        ha="center", va="center",
+        fontsize=7.3, fontweight="bold", color="#2B6CB0",
+        arrowprops=dict(arrowstyle="->", color="#2B6CB0", lw=0.85, connectionstyle="arc3,rad=-0.18"),
+        zorder=5,
+    )
 
-    # 3. Hình ROC-AUC đơn biến (căn giữa chú giải theo toàn khung fig để không bao giờ cắt mép phải)
-    fig, ax = plt.subplots(figsize=(7.30, 3.25))
-    grp_colors = {"meta": "#1B365D", "pool": "#3B6E8C", "hier": "#64748B"}
-    auc_by_name = {item["feature"]: item for item in feature_eda["feature_separation_auc"]}
-    showcase = [
-        "title_token_jaccard",
-        "title_tfidf_cosine",
-        "author_surname_recall",
-        "title_tfidf_rank_inv",
-        "first_author_surname_match",
-        "cite_key_author_year_hit",
-        "title_tfidf_margin_to_best",
-        "year_abs_diff",
-        "author_jaccard_margin_to_best",
-        "hier_context_author_hit",
-        "year_exact_match",
-        "hier_context_title_tfidf_cosine",
-    ]
-    items = [auc_by_name[f] for f in showcase if f in auc_by_name]
-    f_labels = [FEATURE_VI_LABELS[it["feature"]] for it in items]
-    f_vals = [it["roc_auc"] for it in items]
-    f_cols = [grp_colors[FEATURE_GROUP_3[it["feature"]]] for it in items]
-    y_pos = np.arange(len(f_labels))
-    bars = ax.barh(y_pos, f_vals, color=f_cols, height=0.62)
-    ax.set_yticks(y_pos)
-    ax.set_yticklabels(f_labels, fontsize=8.3, color="#1A202C")
-    ax.invert_yaxis()
-    ax.set_xlim(0.50, 1.078)
-    ax.set_xticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 2)))
-    ax.tick_params(axis="x", labelsize=8.1, colors="#4A5568")
-    ax.grid(axis="x", linestyle=":", alpha=0.5, color="#CBD5E1")
-    ax.set_axisbelow(True)
-    ax.set_xlabel("ROC-AUC đơn biến trên 1.115.447 cặp ứng viên (mốc ngẫu nhiên = 0,50)", fontsize=8.2, color="#4A5568")
-    fig.suptitle("Sức phân tách đơn biến của 12 đặc trưng tiêu biểu", fontsize=9.4, fontweight="bold", color="#1B365D", y=0.975)
-    for b, v in zip(bars, f_vals):
-        ax.text(v + 0.006, b.get_y() + b.get_height() / 2, fmt_dec_vi(v, 4), va="center", fontsize=8.0, color="#1A202C")
-
-    legend_handles = [
-        Patch(facecolor="#1B365D", label="Metadata cơ bản"),
-        Patch(facecolor="#3B6E8C", label="Tương đối trong tập ứng viên"),
-        Patch(facecolor="#64748B", label="Ngữ cảnh câu trích dẫn (M2)"),
-    ]
-    fig.legend(handles=legend_handles, frameon=False, fontsize=8.1, ncol=3, loc="upper center", bbox_to_anchor=(0.52, 0.905), columnspacing=1.3)
-    fig.subplots_adjust(left=0.355, right=0.985, top=0.81, bottom=0.14)
-    p3 = charts_dir / "chart_m3_features.png"
+    fig.subplots_adjust(left=0.315, right=0.99, top=0.84, bottom=0.145, wspace=0.23)
+    p3 = charts_dir / "chart_m3_eda_combined.png"
     fig.savefig(p3)
     plt.close(fig)
     paths["features"] = p3
 
-    # 4. Dải công thức MRR@5 tối giản
-    fig = plt.figure(figsize=(7.30, 0.48))
+    # 3. Khối công thức toán chuẩn STIX (MRR@5 và Recall@k kèm quy ước Q&A M3)
+    fig = plt.figure(figsize=(7.62, 0.76))
     axf = fig.add_axes([0, 0, 1, 1])
-    axf.set_xlim(0, 7.30)
-    axf.set_ylim(0, 0.48)
+    axf.set_xlim(0, 7.62)
+    axf.set_ylim(0, 0.76)
     axf.axis("off")
-    axf.plot([0.0, 7.30], [0.47, 0.47], color="#CBD5E0", lw=0.8)
-    axf.plot([0.0, 7.30], [0.01, 0.01], color="#CBD5E0", lw=0.8)
+    axf.add_patch(FancyBboxPatch((0.0, 0.01), 7.62, 0.74, boxstyle="square,pad=0.0", facecolor="#F8FAFC", edgecolor="none", zorder=1))
+    axf.plot([0.0, 7.62], [0.745, 0.745], color="#CBD5E1", lw=0.9, zorder=2)
+    axf.plot([0.0, 7.62], [0.015, 0.015], color="#CBD5E1", lw=0.9, zorder=2)
+    axf.plot([0.03, 0.03], [0.015, 0.745], color="#003F88", lw=3.8, zorder=3)
     axf.text(
-        0.08, 0.24,
-        "Độ đo chính (Q&A M3):   " + r"$\mathrm{MRR@5} = \frac{1}{|Q|}\sum_{i=1}^{|Q|}\frac{1}{\mathrm{rank}_i}$"
-        + "   (|Q| = 373 cặp có đích arXiv; chia toàn bảng 540 mục = 0,6907)",
-        va="center", ha="left", fontsize=8.1, color="#1A202C",
+        0.18, 0.49,
+        r"$\mathrm{MRR@5} = \frac{1}{|Q|}\sum_{i=1}^{|Q|}\frac{\mathbf{1}(\mathrm{rank}_i \leq 5)}{\mathrm{rank}_i}$"
+        + "          "
+        + r"$\mathrm{Recall@}k = \frac{1}{|Q|}\sum_{i=1}^{|Q|}\mathbf{1}(\mathrm{rank}_i \leq k)$",
+        va="center", ha="left", fontsize=9.8, color="#002855", zorder=4,
+    )
+    test_pos_q = best_test["n_positive_entries"]
+    test_tot_q = best_test["n_entries"]
+    test_all_mrr_math = fmt_dec_vi(best_test["mrr_at_5_all_rows"], 4).replace(",", "{,}")
+    man_pos_q = fmt_int_vi(lbl["manual_positive_entries"])
+    man_tot_q = fmt_int_vi(lbl["manual_entries"])
+    axf.text(
+        0.18, 0.16,
+        rf"Quy ước Q&A M3: $|Q|$ chỉ tính cặp có đích arXiv (Test 10 bài: ${test_pos_q}/{test_tot_q}$; 5-Fold CV: ${man_pos_q}/{man_tot_q}$; chia toàn bảng ${test_tot_q}$ dòng $= {test_all_mrr_math}$).",
+        va="center", ha="left", fontsize=7.45, color="#4A5568", zorder=4,
     )
     p_form = charts_dir / "chart_m3_formula_strip.png"
     fig.savefig(p_form)
     plt.close(fig)
     paths["formula"] = p_form
 
-    # 5. So sánh 4 mô hình cổ điển (đưa đường mức tối đa vào legend để không bao giờ đè số trên cột)
+    # 4. Hình 4: Biểu đồ Dot + Khoảng tin cậy (a) Test cố định 10 bài vs (b) 5-Fold Manual CV 25 bài (S0/S2/S3)
     models_order = ["heuristic_baseline", "logistic_regression", "random_forest", "lightgbm_ranker"]
     labels = [MODEL_LABELS[m] for m in models_order]
-    fig, ax = plt.subplots(figsize=(7.30, 2.56))
-    x = np.arange(len(models_order))
-    w = 0.265
-    st = feature_eda["stress_test"]
-    s0_vals = [st["S0_clean"]["models"][m]["test"]["mrr_at_5_positive_only"] for m in models_order]
-    s2_vals = [st["S2_noisy_bbl_title"]["models"][m]["test"]["mrr_at_5_positive_only"] for m in models_order]
-    s3_vals = [st["S3_missing_title_rescue"]["models"][m]["test"]["mrr_at_5_positive_only"] for m in models_order]
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(7.62, 2.72), sharey=True,
+        gridspec_kw={"width_ratios": [1.0, 1.48], "wspace": 0.12},
+    )
+    y = np.arange(len(models_order))
 
-    b0 = ax.bar(x - w, s0_vals, w, color="#1B365D", zorder=3)
-    b2 = ax.bar(x, s2_vals, w, color="#3B6E8C", zorder=3)
-    b3 = ax.bar(x + w, s3_vals, w, color="#94A3B8", edgecolor="#64748B", linewidth=0.5, zorder=3)
-    ax.axhline(1.0, color="#4A5568", linestyle="--", linewidth=1.0, zorder=2)
+    # Panel (a): Dot + 95% Cluster Bootstrap CI trên Test 10 bài (5M + 5A)
+    test_full_vals = [m3_summary["models"][m]["test"]["mrr_at_5"] for m in models_order]
+    test_ci_lo = [max(0.0, v - m3_summary["models"][m]["test"]["mrr_at_5_ci95"]["ci95_low"]) for m, v in zip(models_order, test_full_vals)]
+    test_ci_hi = [max(0.0, m3_summary["models"][m]["test"]["mrr_at_5_ci95"]["ci95_high"] - v) for m, v in zip(models_order, test_full_vals)]
+    p1_cols = ["#64748B", "#2B6CB0", "#475569", ACCENT_TEAL_HEX]
+    for yi, (m_name, v, lo_e, hi_e, col) in enumerate(zip(models_order, test_full_vals, test_ci_lo, test_ci_hi, p1_cols)):
+        ax1.plot([0.85, 1.015], [yi, yi], color="#E2E8F0", lw=1.0, zorder=1)
+        ax1.errorbar(
+            v, yi, xerr=[[lo_e], [hi_e]],
+            fmt="o", markersize=6.4 if m_name == best_model_name else 5.5,
+            color=col, ecolor=col, elinewidth=1.45, capsize=3.0, capthick=1.1, zorder=4,
+        )
+        is_lgb = m_name == best_model_name
+        # Nhãn giá trị đặt ngay dưới/trên điểm để không đè vạch sai số [ci95_low, ci95_high]
+        ax1.text(
+            v, yi - 0.24 if m_name != "logistic_regression" else yi + 0.27,
+            fmt_dec_vi(v, 4),
+            va="center", ha="center", fontsize=7.25,
+            fontweight="bold" if is_lgb else "normal",
+            color=ACCENT_TEAL_HEX if is_lgb else "#1A202C",
+            zorder=5,
+        )
+    ax1.set_yticks(y)
+    ax1.set_yticklabels(labels, fontsize=7.9, color="#1A202C")
+    ax1.invert_yaxis()
+    ax1.set_ylim(len(models_order) - 0.35, -0.58)
+    ax1.set_xlim(0.86, 1.022)
+    ax1.set_xticks([0.88, 0.92, 0.96, 1.00])
+    ax1.xaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 2)))
+    ax1.tick_params(axis="x", labelsize=7.5, colors="#4A5568")
+    ax1.set_xlabel(rf"$\mathrm{{MRR@5}}$ ± CI 95% ($|Q| = {test_pos_q}$)", fontsize=7.7, color="#4A5568")
+    ax1.set_title(
+        rf"(a) Test 10 bài (5M+5A, $|Q| = {test_pos_q}$)",
+        fontsize=8.2, fontweight="bold", color="#003F88", pad=16,
+    )
+    ax1.grid(axis="x", linestyle=":", alpha=0.55, color="#CBD5E1", zorder=0)
+    ax1.set_axisbelow(True)
+    ax1.legend(
+        handles=[Line2D([0], [0], color="#2B6CB0", marker="o", markersize=5.2, lw=1.3, label="Điểm ± Bootstrap CI 95%")],
+        frameon=False, fontsize=6.9, loc="upper center", bbox_to_anchor=(0.48, 1.135), handlelength=1.6,
+    )
 
-    ax.set_ylim(0.84, 1.055)
-    ax.set_yticks([0.85, 0.90, 0.95, 1.00])
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 2)))
-    ax.tick_params(axis="y", labelsize=8.2, colors="#4A5568")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8.5, color="#1A202C")
-    ax.set_ylabel("MRR@5 tập Test (|Q| = 373 cặp khớp)", fontsize=8.3, color="#4A5568")
-    fig.suptitle("So sánh 4 mô hình trên tập Test cố định và các kịch bản suy giảm tiêu đề", fontsize=9.3, fontweight="bold", color="#1B365D", y=0.975)
+    # Panel (b): Dot plot nối dải S3 -> S2 -> S0 kèm CI 95% (S3) trên 5-Fold Manual CV
+    cv_all = feature_eda["manual_5fold_cv"]
+    cv_s0_vals = [cv_all["S0_clean"]["models"][m]["mrr_at_5_mean"] for m in models_order]
+    cv_s2_vals = [cv_all["S2_noisy_bbl_title"]["models"][m]["mrr_at_5_mean"] for m in models_order]
+    cv_s3_vals = [cv_all["S3_missing_title_rescue"]["models"][m]["mrr_at_5_mean"] for m in models_order]
+    cv_s3_ci_lo = [max(0.0, v - cv_all["S3_missing_title_rescue"]["models"][m]["mrr_at_5_ci95"]["ci95_low"]) for m, v in zip(models_order, cv_s3_vals)]
+    cv_s3_ci_hi = [max(0.0, cv_all["S3_missing_title_rescue"]["models"][m]["mrr_at_5_ci95"]["ci95_high"] - v) for m, v in zip(models_order, cv_s3_vals)]
 
-    model_leg = [
-        Patch(facecolor="#1B365D", label="Test chuẩn (đủ trường)"),
-        Patch(facecolor="#3B6E8C", label="Giả lập rút gọn tiêu đề .bbl"),
-        Patch(facecolor="#94A3B8", edgecolor="#64748B", label="Giả lập khuyết tiêu đề .bbl"),
-        Line2D([0], [0], color="#4A5568", linestyle="--", lw=1.1, label="Mức tối đa (1,0000)"),
+    for yi, (m_name, v0, v2, v3, lo3, hi3) in enumerate(zip(models_order, cv_s0_vals, cv_s2_vals, cv_s3_vals, cv_s3_ci_lo, cv_s3_ci_hi)):
+        ax2.plot([min(v0, v2, v3), max(v0, v2, v3)], [yi, yi], color="#CBD5E1", lw=1.6, zorder=1)
+        ax2.errorbar(
+            v3, yi, xerr=[[lo3], [hi3]],
+            fmt="D", markersize=5.5,
+            color=ACCENT_TEAL_HEX if m_name == best_model_name else "#64748B",
+            ecolor=ACCENT_TEAL_HEX if m_name == best_model_name else "#94A3B8",
+            elinewidth=1.1, capsize=2.5, capthick=0.95, zorder=3,
+        )
+        ax2.scatter([v2], [yi], marker="s", s=30, color="#2B6CB0", zorder=4)
+        ax2.scatter([v0], [yi], marker="o", s=34, color="#003F88", zorder=5)
+        is_lgb = m_name == best_model_name
+        ax2.text(
+            v3, yi + 0.28, fmt_dec_vi(v3, 4),
+            va="center", ha="center", fontsize=6.7,
+            fontweight="bold" if is_lgb else "normal",
+            color=ACCENT_TEAL_HEX if is_lgb else "#475569",
+        )
+        ax2.text(
+            v0, yi - 0.25, fmt_dec_vi(v0, 4),
+            va="center", ha="center", fontsize=6.7,
+            color="#003F88",
+        )
+
+    ax2.tick_params(axis="y", left=False)
+    ax2.set_xlim(0.845, 1.022)
+    ax2.set_xticks([0.86, 0.90, 0.94, 0.98, 1.00])
+    ax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 2)))
+    ax2.tick_params(axis="x", labelsize=7.5, colors="#4A5568")
+    ax2.set_xlabel(rf"$\mathrm{{MRR@5}}$ ($|Q| = {man_pos_q}$, kèm CI 95% cho S3)", fontsize=7.7, color="#4A5568")
+    ax2.set_title(
+        rf"(b) 5-Fold Manual CV {lbl['manual_papers']} bài ($|Q| = {man_pos_q}$)",
+        fontsize=8.2, fontweight="bold", color="#003F88", pad=16,
+    )
+    ax2.grid(axis="x", linestyle=":", alpha=0.55, color="#CBD5E1", zorder=0)
+    ax2.set_axisbelow(True)
+
+    cv_leg = [
+        Line2D([0], [0], marker="o", linestyle="none", markersize=5.2, color="#003F88", label="CV S0 gốc"),
+        Line2D([0], [0], marker="s", linestyle="none", markersize=5.0, color="#2B6CB0", label="CV S2 .bbl"),
+        Line2D([0], [0], marker="D", markersize=4.8, color="#64748B", lw=1.0, label="CV S3 ± CI (Khác)"),
+        Line2D([0], [0], marker="D", markersize=5.0, color=ACCENT_TEAL_HEX, lw=1.1, label="CV S3 LightGBM"),
     ]
-    fig.legend(handles=model_leg, frameon=False, fontsize=7.9, ncol=2, loc="upper center", bbox_to_anchor=(0.53, 0.905), columnspacing=1.6)
-    ax.grid(axis="y", linestyle=":", alpha=0.5, color="#CBD5E1", zorder=1)
-    ax.set_axisbelow(True)
-
-    for group_bars in (b0, b2, b3):
-        for b in group_bars:
-            v = b.get_height()
-            ax.text(
-                b.get_x() + b.get_width() / 2,
-                v + 0.0045,
-                fmt_dec_vi(v, 4),
-                ha="center", va="bottom", fontsize=7.55, color="#1A202C", zorder=5,
-                bbox=dict(boxstyle="square,pad=0.09", facecolor="white", edgecolor="none", alpha=0.97),
-            )
-    fig.subplots_adjust(left=0.105, right=0.985, top=0.73, bottom=0.165)
+    ax2.legend(
+        handles=cv_leg, frameon=False, fontsize=6.75, ncol=4,
+        loc="upper center", bbox_to_anchor=(0.48, 1.135),
+        columnspacing=0.65, handletextpad=0.25,
+    )
+    fig.subplots_adjust(left=0.135, right=0.985, top=0.79, bottom=0.165, wspace=0.12)
     p2 = charts_dir / "chart_m3_models.png"
     fig.savefig(p2)
     plt.close(fig)
     paths["models"] = p2
 
-    # 6. Nghiên cứu loại bỏ nhóm đặc trưng (Ablation 5-Fold Manual CV trên |Q| = 1.003 cặp khớp)
-    fig, ax = plt.subplots(figsize=(7.30, 2.40))
+    # 5. Hình 5: Ablation 5-Fold Manual CV (Dot + Bootstrap CI 95%, không bóp trục cột)
+    fig, ax = plt.subplots(figsize=(7.62, 2.26))
     cv_s3 = feature_eda["manual_5fold_cv"]["S3_missing_title_rescue"]
     cats_abl = [
         "Heuristic\nBaseline",
-        "A1: Metadata\n(17 đặc trưng)",
-        "A2: + Tương đối Pool\n(21 đặc trưng)",
-        "A3: + Ngữ cảnh M2\n(25 đặc trưng)",
+        "A1: Metadata\n(17 biến)",
+        "A2: + Tương đối\n(21 biến)",
+        "A3: + Ngữ cảnh M2\n(25 biến)",
     ]
-    mrr_vals = [
-        cv_s3["models"]["heuristic_baseline"]["mrr_pos_mean"],
-        cv_s3["ablation"]["A1_base_metadata"]["mrr_pos_mean"],
-        cv_s3["ablation"]["A2_plus_pool_relative"]["mrr_pos_mean"],
-        cv_s3["ablation"]["A3_full_with_m2_hierarchy"]["mrr_pos_mean"],
+    abl_nodes = [
+        cv_s3["models"]["heuristic_baseline"],
+        cv_s3["ablation"]["A1_base_metadata"],
+        cv_s3["ablation"]["A2_plus_pool_relative"],
+        cv_s3["ablation"]["A3_full_with_m2_hierarchy"],
     ]
-    r1_vals = [
-        cv_s3["models"]["heuristic_baseline"]["recall_at_1_mean"],
-        cv_s3["ablation"]["A1_base_metadata"]["recall_at_1_mean"],
-        cv_s3["ablation"]["A2_plus_pool_relative"]["recall_at_1_mean"],
-        cv_s3["ablation"]["A3_full_with_m2_hierarchy"]["recall_at_1_mean"],
-    ]
+    mrr_vals = [n["mrr_at_5_mean"] for n in abl_nodes]
+    mrr_ci_lo = [max(0.0, n["mrr_at_5_mean"] - n["mrr_at_5_ci95"]["ci95_low"]) for n in abl_nodes]
+    mrr_ci_hi = [max(0.0, n["mrr_at_5_ci95"]["ci95_high"] - n["mrr_at_5_mean"]) for n in abl_nodes]
+    r1_vals = [n["recall_at_1_mean"] for n in abl_nodes]
+
     x_abl = np.arange(len(cats_abl))
-    w_abl = 0.30
-    b1 = ax.bar(
-        x_abl - w_abl / 2, mrr_vals, w_abl,
-        color="#1B365D", zorder=3,
-    )
-    b2 = ax.bar(x_abl + w_abl / 2, r1_vals, w_abl, color="#64748B", zorder=3)
+    dx = 0.13
+    ax.plot(x_abl - dx, mrr_vals, color="#003F88", lw=1.25, linestyle="-", alpha=0.55, zorder=2)
+    ax.plot(x_abl + dx, r1_vals, color="#64748B", lw=1.15, linestyle="--", alpha=0.55, zorder=2)
+    for xi, (mv, mlo, mhi, r1v) in enumerate(zip(mrr_vals, mrr_ci_lo, mrr_ci_hi, r1_vals)):
+        is_best = xi == len(cats_abl) - 1
+        col_m = ACCENT_TEAL_HEX if is_best else "#003F88"
+        ax.errorbar(
+            xi - dx, mv, yerr=[[mlo], [mhi]],
+            fmt="o", markersize=6.4 if is_best else 5.6,
+            color=col_m, ecolor=col_m, elinewidth=1.45, capsize=3.2, capthick=1.05, zorder=4,
+        )
+        ax.scatter([xi + dx], [r1v], marker="s", s=34, color="#64748B", zorder=4)
+        ax.text(
+            xi - dx, mv + max(0.007, mhi + 0.005), fmt_dec_vi(mv, 4),
+            ha="center", va="bottom", fontsize=7.25,
+            fontweight="bold" if is_best else "normal",
+            color=col_m,
+            bbox=dict(facecolor="white", edgecolor="none", pad=0.5, alpha=0.85),
+            zorder=5,
+        )
+        ax.text(
+            xi + dx, r1v - 0.008, fmt_dec_vi(r1v, 4),
+            ha="center", va="top", fontsize=7.15, color="#475569",
+            bbox=dict(facecolor="white", edgecolor="none", pad=0.5, alpha=0.88),
+            zorder=5,
+        )
 
     ax.set_xticks(x_abl)
-    ax.set_xticklabels(cats_abl, fontsize=8.4, color="#1A202C")
-    ax.set_ylim(0.76, 1.055)
-    ax.set_yticks([0.80, 0.85, 0.90, 0.95, 1.00])
+    ax.set_xticklabels(cats_abl, fontsize=8.2, color="#1A202C")
+    min_cv = min([n["mrr_at_5_ci95"]["ci95_low"] for n in abl_nodes] + r1_vals)
+    y_lo5 = max(0.0, math.floor((min_cv - 0.045) * 20.0) / 20.0)
+    y_lo5 = min(y_lo5, 0.80)
+    ax.set_xlim(-0.48, len(cats_abl) - 0.52)
+    ax.set_ylim(y_lo5, 1.032)
+    ticks5 = [round(y_lo5 + 0.05 * k, 2) for k in range(int(round((1.00 - y_lo5) / 0.05)) + 1)]
+    ax.set_yticks(ticks5)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt_dec_vi(v, 2)))
-    ax.tick_params(axis="y", labelsize=8.2, colors="#4A5568")
-    ax.set_ylabel("Điểm 5-Fold CV", fontsize=8.3, color="#4A5568")
-    fig.suptitle("Đóng góp từng nhóm đặc trưng trên 5-Fold Manual CV (25 bài, kịch bản khuyết tiêu đề)", fontsize=9.2, fontweight="bold", color="#1B365D", y=0.97)
-    ax.grid(axis="y", linestyle=":", alpha=0.5, color="#CBD5E1", zorder=1)
+    ax.tick_params(axis="y", labelsize=7.9, colors="#4A5568")
+    ax.set_ylabel("Điểm 5-Fold CV (trục zoom điểm)", fontsize=7.9, color="#4A5568")
+    ax.grid(axis="y", linestyle=":", alpha=0.55, color="#CBD5E1", zorder=1)
     ax.set_axisbelow(True)
 
     abl_leg = [
-        Patch(facecolor="#1B365D", label="MRR@5 trung bình 5-fold (|Q| = 1.003 cặp khớp)"),
-        Patch(facecolor="#64748B", label="Recall@1 trên 1.003 mục có đích arXiv"),
+        Line2D([0], [0], marker="o", markersize=5.2, color="#003F88", lw=1.2, label=rf"$\mathrm{{MRR@5}}$ ± CI 95% ($|Q| = {man_pos_q}$)"),
+        Line2D([0], [0], marker="o", markersize=5.6, color=ACCENT_TEAL_HEX, lw=1.2, label="A3 (+4 ngữ cảnh M2)"),
+        Line2D([0], [0], marker="s", markersize=5.0, color="#64748B", lw=1.1, linestyle="--", label=rf"$\mathrm{{Recall@1}}$ (${man_pos_q}$ cặp khớp)"),
     ]
-    fig.legend(handles=abl_leg, frameon=False, fontsize=8.0, ncol=2, loc="upper center", bbox_to_anchor=(0.52, 0.895), columnspacing=1.4)
-
-    for b in b1:
-        v = b.get_height()
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.008, fmt_dec_vi(v, 4), ha="center", va="bottom", fontsize=7.8, color="#1A202C")
-    for b in b2:
-        v = b.get_height()
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.008, fmt_dec_vi(v, 4), ha="center", va="bottom", fontsize=7.8, color="#1A202C")
-
-    fig.subplots_adjust(left=0.105, right=0.985, top=0.78, bottom=0.18)
+    fig.legend(handles=abl_leg, frameon=False, fontsize=7.4, ncol=3, loc="upper center", bbox_to_anchor=(0.53, 0.98), columnspacing=0.95, handletextpad=0.35)
+    fig.subplots_adjust(left=0.11, right=0.985, top=0.84, bottom=0.195)
     p4 = charts_dir / "chart_m3_ablation.png"
     fig.savefig(p4)
     plt.close(fig)
@@ -601,21 +849,21 @@ def render_charts(
     return paths
 
 
-# ==================== HELPER BỐ CỤC TỐI GIẢN ====================
+# ==================== HELPER BỐ CỤC, CHỮ ĐẸP & MONOSPACE NỘI TUYẾN ====================
 
-def _lock_tf(tf, left: float = 0.05, right: float = 0.05, top: float = 0.03, bottom: float = 0.03, anchor=MSO_ANCHOR.TOP):
+def _lock_tf(tf, left: float = 0.04, right: float = 0.04, top: float = 0.02, bottom: float = 0.02, anchor=MSO_ANCHOR.TOP):
     tf.word_wrap = True
     tf.auto_size = MSO_AUTO_SIZE.NONE
-    tf.vertical_anchor = anchor
     tf.margin_left = Inches(left)
     tf.margin_right = Inches(right)
     tf.margin_top = Inches(top)
     tf.margin_bottom = Inches(bottom)
+    tf.vertical_anchor = anchor
     return tf
 
 
 def _set_booktabs_cell_borders(cell, top_hex: str | None = None, bottom_hex: str | None = None, top_pt: float = 0.75, bottom_pt: float = 0.6) -> None:
-    """Thiết lập đường kẻ ngang kiểu booktabs học thuật trên ô bảng PowerPoint (xóa hoàn toàn đường kẻ dọc mặc định)."""
+    """Thiết lập đường kẻ ngang kiểu booktabs học thuật trên ô bảng PowerPoint."""
     tcPr = cell._tc.get_or_add_tcPr()
     for tag in ("a:lnL", "a:lnR", "a:lnT", "a:lnB", "a:lnTlToBr", "a:lnBlToTr"):
         existing = tcPr.find(f"{{{tcPr.nsmap['a']}}}{tag.split(':')[1]}")
@@ -641,10 +889,13 @@ def _set_booktabs_cell_borders(cell, top_hex: str | None = None, bottom_hex: str
     _make_ln("a:lnB", bottom_hex, bottom_pt)
 
 
-def _add_rect(slide, x: float, y: float, w: float, h: float, fill: RGBColor, line: RGBColor | None = None, line_pt: float = 0.9):
+def _add_rect(slide, x: float, y: float, w: float, h: float, fill: RGBColor | None, line: RGBColor | None = None, line_pt: float = 0.85):
     shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
-    shp.fill.solid()
-    shp.fill.fore_color.rgb = fill
+    if fill is not None:
+        shp.fill.solid()
+        shp.fill.fore_color.rgb = fill
+    else:
+        shp.fill.background()
     if line is not None:
         shp.line.color.rgb = line
         shp.line.width = Pt(line_pt)
@@ -653,137 +904,268 @@ def _add_rect(slide, x: float, y: float, w: float, h: float, fill: RGBColor, lin
     return shp
 
 
-def _add_section_box(slide, x: float, y: float, w: float, h: float, title: str):
-    """Khung mục chuẩn học thuật: nền trắng, viền mảnh vuông vức, thanh tiêu đề xám sáng + vạch nhấn Navy bên trái."""
-    card = _add_rect(slide, x, y, w, h, WHITE, line=BORDER, line_pt=0.9)
-    hdr = _add_rect(slide, x, y, w, 0.46, HEADER_BAND, line=BORDER, line_pt=0.7)
-    _add_rect(slide, x, y, 0.07, 0.46, NAVY, line=None)
-    tf = _lock_tf(hdr.text_frame, left=0.18, right=0.12, top=0.02, bottom=0.02, anchor=MSO_ANCHOR.MIDDLE)
+def _add_academic_section(slide, x: float, y: float, w: float, title: str):
+    """Thanh tiêu đề mục chuẩn hội nghị Việt Nam: thanh #003F88 cao 0.40 in, chữ Segoe UI Bold 12.0 pt."""
+    hdr = _add_rect(slide, x, y, w, 0.40, HCMUS_BLUE, line=None)
+    tf = _lock_tf(hdr.text_frame, left=0.14, right=0.10, top=0.02, bottom=0.02, anchor=MSO_ANCHOR.MIDDLE)
     p = tf.paragraphs[0]
     p.text = title
     p.font.name = FONT_NAME
-    p.font.size = Pt(13.4)
+    p.font.size = Pt(12.0)
     p.font.bold = True
-    p.font.color.rgb = NAVY
-    return card, hdr
+    p.font.color.rgb = WHITE
+    return hdr
 
 
-def _add_clean_list(
+def _add_caption(slide, x: float, y: float, w: float, h: float, label: str, desc: str, align=PP_ALIGN.CENTER):
+    """Chú thích Hình/Bảng chuẩn học thuật: nhãn 'Hình X:' / 'Bảng X:' in đậm #003F88, mô tả in nghiêng #4A5568."""
+    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = _lock_tf(tb.text_frame, left=0.02, right=0.02, top=0.00, bottom=0.00, anchor=MSO_ANCHOR.MIDDLE)
+    p = tf.paragraphs[0]
+    p.alignment = align
+    r1 = p.add_run()
+    r1.text = f"{label} "
+    r1.font.name = FONT_NAME
+    r1.font.size = Pt(9.0)
+    r1.font.bold = True
+    r1.font.italic = False
+    r1.font.color.rgb = HCMUS_BLUE
+
+    r2 = p.add_run()
+    r2.text = desc
+    r2.font.name = FONT_NAME
+    r2.font.size = Pt(9.0)
+    r2.font.bold = False
+    r2.font.italic = True
+    r2.font.color.rgb = TEXT_MUTED
+    return tb
+
+
+def _add_rich_list(
     slide,
     x: float,
     y: float,
     w: float,
     h: float,
     items: list[tuple[str, str]],
-    font_size: float = 10.35,
-    space_after: float = 5.0,
-    line_spacing: float = 1.20,
+    font_size: float = 10.0,
+    space_after: float = 4.0,
+    line_spacing: float = 1.17,
 ):
-    """Danh sách gạch đầu dòng học thuật sạch sẽ: chỉ in đậm nhãn mở đầu, không tô đậm vụn vặt giữa câu."""
+    """Danh sách gạch đầu dòng học thuật, tự động định dạng các đoạn nằm trong `backtick` bằng Consolas monospace."""
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
-    tf = _lock_tf(tb.text_frame, left=0.04, right=0.04, top=0.02, bottom=0.02, anchor=MSO_ANCHOR.TOP)
+    tf = _lock_tf(tb.text_frame, left=0.03, right=0.03, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.TOP)
     for idx, (lead, body) in enumerate(items):
         p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+        p.alignment = PP_ALIGN.LEFT
         p.space_after = Pt(space_after if idx < len(items) - 1 else 0.0)
         p.line_spacing = line_spacing
-        r1 = p.add_run()
-        r1.text = f"- {lead}: " if lead else "- "
-        r1.font.name = FONT_NAME
-        r1.font.size = Pt(font_size)
-        r1.font.bold = True
-        r1.font.color.rgb = TEXT_MAIN
 
-        r2 = p.add_run()
-        r2.text = body
-        r2.font.name = FONT_NAME
-        r2.font.size = Pt(font_size)
-        r2.font.bold = False
-        r2.font.color.rgb = TEXT_MAIN
+        r_lead = p.add_run()
+        r_lead.text = f"- {lead}: " if lead else "- "
+        r_lead.font.name = FONT_NAME
+        r_lead.font.size = Pt(font_size)
+        r_lead.font.bold = True
+        r_lead.font.color.rgb = TEXT_MAIN
+
+        for seg in re.split(r"(`[^`]+`)", body):
+            if not seg:
+                continue
+            r = p.add_run()
+            if seg.startswith("`") and seg.endswith("`") and len(seg) >= 2:
+                r.text = seg[1:-1]
+                r.font.name = FONT_MONO
+                r.font.size = Pt(max(8.0, font_size - 0.55))
+                r.font.bold = False
+                r.font.color.rgb = CODE_BLUE
+            else:
+                r.text = seg
+                r.font.name = FONT_NAME
+                r.font.size = Pt(font_size)
+                r.font.bold = False
+                r.font.color.rgb = TEXT_MAIN
     return tb
 
 
-# ==================== KIỂM ĐỊNH HÌNH HỌC & TRÀN CHỮ ====================
-
-def _measure_lines_px(text: str, font: ImageFont.FreeTypeFont, max_w_px: float) -> int:
-    words = text.split(" ")
-    if not words:
-        return 1
-    lines, cur = 1, words[0]
-    for w in words[1:]:
-        cand = f"{cur} {w}"
-        if font.getlength(cand) <= max_w_px:
-            cur = cand
-        else:
-            lines += 1
-            cur = w
-    return lines
+def _add_logo_fit(slide, img_path: Path, x_center: float, y_center: float, max_w: float, max_h: float) -> None:
+    """Chèn logo giữ đúng tỷ lệ gốc theo hộp giới hạn (tuyệt đối không làm méo ảnh)."""
+    with Image.open(img_path) as im:
+        iw, ih = im.size
+    ratio = min(max_w / iw, max_h / ih)
+    w_in = iw * ratio
+    h_in = ih * ratio
+    left_in = x_center - w_in / 2.0
+    top_in = y_center - h_in / 2.0
+    slide.shapes.add_picture(str(img_path), Inches(left_in), Inches(top_in), width=Inches(w_in), height=Inches(h_in))
 
 
-def _verify_geometry(prs: Presentation, card_bounds: list[tuple[str, float, float, float, float]], headers: list[Any]) -> dict[str, Any]:
+# ==================== KIỂM ĐỊNH HÌNH HỌC & TRÀN CHỮ (LATO + MONO CHÍNH XÁC) ====================
+
+def _pil_font_for(fname: str, pt: float, bold: bool, italic: bool, dpi: int) -> ImageFont.FreeTypeFont:
+    px = max(8, int(round(pt * dpi / 72.0)))
+    if any(k in fname.lower() for k in ("consolas", "mono", "courier")):
+        return ImageFont.truetype(MONO_BOLD if bold else MONO_REG, px)
+    if bold and italic:
+        return ImageFont.truetype(LATO_BOLD_ITALIC, px)
+    if bold:
+        return ImageFont.truetype(LATO_BOLD, px)
+    if italic:
+        return ImageFont.truetype(LATO_ITALIC, px)
+    return ImageFont.truetype(LATO_REG, px)
+
+
+def _measure_paragraph_lines(p, max_w_px: float, dpi: int) -> tuple[int, float]:
+    p_pt = p.font.size.pt if p.font.size else 10.0
+    p_bold = bool(p.font.bold)
+    p_italic = bool(p.font.italic)
+    p_fname = p.font.name or FONT_NAME
+    runs = p.runs if p.runs else [p]
+
+    lines, cur_w, max_pt = 1, 0.0, p_pt
+    for r in runs:
+        txt = r.text or ""
+        if not txt:
+            continue
+        r_pt = r.font.size.pt if (r.font and r.font.size) else p_pt
+        max_pt = max(max_pt, r_pt)
+        r_bold = bool(r.font.bold) if (r.font and r.font.bold is not None) else p_bold
+        r_italic = bool(r.font.italic) if (r.font and r.font.italic is not None) else p_italic
+        r_fname = (r.font.name if (r.font and r.font.name) else p_fname) or FONT_NAME
+        fnt = _pil_font_for(r_fname, r_pt, r_bold, r_italic, dpi)
+
+        for seg_idx, sub in enumerate(txt.split("\n")):
+            if seg_idx > 0:
+                lines += 1
+                cur_w = 0.0
+            tokens = re.findall(r"\S+| +", sub)
+            for tok in tokens:
+                tw = fnt.getlength(tok)
+                if cur_w > 0.0 and not tok.isspace() and (cur_w + tw > max_w_px):
+                    lines += 1
+                    cur_w = tw
+                elif cur_w == 0.0 and tok.isspace():
+                    continue
+                else:
+                    cur_w += tw
+    return lines, max_pt
+
+
+def _verify_geometry(
+    prs: Presentation,
+    section_bounds: list[tuple[str, float, float, float, float]],
+    headers: list[Any],
+    logo_paths: dict[str, Path],
+) -> dict[str, Any]:
+    for fname, lp in logo_paths.items():
+        assert lp.is_file(), f"Missing logo file: {fname} -> {lp}"
+
     assert len(prs.slides) == 1
     w_mm = (prs.slide_width / 914400.0) * 25.4
     h_mm = (prs.slide_height / 914400.0) * 25.4
     assert abs(w_mm - 420.0) < 0.5 and abs(h_mm - 594.0) < 0.5
 
-    for i in range(len(card_bounds)):
-        n1, x1a, y1a, x1b, y1b = card_bounds[i]
-        assert x1a >= 0.40 and y1a >= 3.8 and x1b <= A2_WIDTH_IN - 0.40 and y1b <= A2_HEIGHT_IN - 0.45
-        for j in range(i + 1, len(card_bounds)):
-            n2, x2a, y2a, x2b, y2b = card_bounds[j]
+    for i in range(len(section_bounds)):
+        n1, x1a, y1a, x1b, y1b = section_bounds[i]
+        assert x1a >= 0.40 and y1a >= 2.55 and x1b <= A2_WIDTH_IN - 0.40 and y1b <= 21.25, f"Out of body bounds: {n1}"
+        for j in range(i + 1, len(section_bounds)):
+            n2, x2a, y2a, x2b, y2b = section_bounds[j]
             assert not (x1a < x2b and x2a < x1b and y1a < y2b and y2a < y1b), f"Overlap {n1} vs {n2}"
 
     dpi = 720
-    reg_p = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
-    bold_p = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
     for hdr in headers:
         tf = hdr.text_frame
-        txt = tf.paragraphs[0].text
-        pt = tf.paragraphs[0].font.size.pt
         aw = ((hdr.width - tf.margin_left - tf.margin_right) / 914400.0) * dpi
-        assert _measure_lines_px(txt, ImageFont.truetype(bold_p, int(round(pt * dpi / 72.0))), aw) == 1, f"Header wrapped: {txt}"
+        n_lines, _ = _measure_paragraph_lines(tf.paragraphs[0], aw, dpi)
+        assert n_lines == 1, f"Header wrapped: {tf.paragraphs[0].text}"
 
     worst = 0.0
     for shp in prs.slides[0].shapes:
         if getattr(shp, "has_text_frame", False) and shp.text_frame.text.strip():
             tf = shp.text_frame
-            aw = (shp.width - tf.margin_left - tf.margin_right) / 914400.0
-            ah = (shp.height - tf.margin_top - tf.margin_bottom) / 914400.0
+            aw_px = ((shp.width - tf.margin_left - tf.margin_right) / 914400.0) * dpi
+            ah_in = (shp.height - tf.margin_top - tf.margin_bottom) / 914400.0
             th = 0.0
             for p in tf.paragraphs:
                 ft = "".join(r.text for r in p.runs) if p.runs else p.text
                 if not ft:
                     continue
-                pt = p.runs[0].font.size.pt if (p.runs and p.runs[0].font.size) else (p.font.size.pt if p.font.size else 10.0)
-                fnt = ImageFont.truetype(bold_p if p.font.bold else reg_p, int(round(pt * dpi / 72.0)))
+                n_lines, max_pt = _measure_paragraph_lines(p, aw_px, dpi)
                 ls = float(p.line_spacing) if isinstance(p.line_spacing, (int, float)) else 1.18
                 sa = (p.space_after.pt / 72.0) if p.space_after else 0.0
                 sb = (p.space_before.pt / 72.0) if p.space_before else 0.0
-                for sl in ft.split("\n"):
-                    th += _measure_lines_px(sl, fnt, aw * dpi) * (pt / 72.0) * ls * 1.05
-                th += sa + sb
-            ratio = th / max(ah, 0.01)
+                th += n_lines * (max_pt / 72.0) * ls * 1.04 + sa + sb
+            ratio = th / max(ah_in, 0.01)
             worst = max(worst, ratio)
-            assert ratio <= 0.96, f"Textbox overflow ({ratio:.2%}): {tf.text[:60]!r}"
-    return {"width_mm": round(w_mm, 2), "height_mm": round(h_mm, 2), "max_text_ratio": round(worst, 4)}
+            assert ratio <= 0.94, f"Textbox overflow ({ratio:.2%}): {tf.text[:60]!r}"
+    return {
+        "width_mm": round(w_mm, 2),
+        "height_mm": round(h_mm, 2),
+        "max_text_ratio": round(worst, 4),
+        "logos_embedded": len(logo_paths),
+    }
 
 
-# ==================== DỰNG POSTER A2 TỐI GIẢN ====================
+# ==================== DỰNG POSTER HỘI NGHỊ KHOA HỌC A2 ====================
 
-def build_poster(*, m2_summary_path: Path, m3_workspace: Path, output_pptx: Path) -> dict[str, Any]:
+def _assert_poster_data_consistency(
+    m3_workspace: Path,
+    m3_summary: dict[str, Any],
+    hf_manifest: dict[str, Any],
+) -> None:
+    """Xác minh tự động tính nhất quán số dòng giữa Parquet predictions, summary M3 và HF manifest."""
+    pred_parquet = m3_workspace / "predictions" / "predictions-00000.parquet"
+    if not pred_parquet.is_file():
+        raise FileNotFoundError(f"Thiếu tệp predictions Parquet: {pred_parquet}")
+    parquet_rows = pq.ParquetFile(pred_parquet).metadata.num_rows
+    summary_rows = int(m3_summary.get("predictions_rows", m3_summary["labeling"]["total_labeled_entries"]))
+    lbl_rows = int(m3_summary["labeling"]["total_labeled_entries"])
+    manifest_rows = int(hf_manifest["tables"]["predictions"]["rows"])
+    if len({parquet_rows, summary_rows, lbl_rows, manifest_rows}) != 1:
+        raise ValueError(
+            "Không đồng nhất số dòng bảng predictions giữa Parquet "
+            f"({parquet_rows}), m3_results_summary ({summary_rows}/{lbl_rows}) và hf_staging_manifest ({manifest_rows})."
+        )
+    member_manifest = Path("build/hf_member_datasets/member_split_manifest.json")
+    if member_manifest.is_file():
+        mm = json.loads(member_manifest.read_text(encoding="utf-8"))
+        mem_pred_rows = sum(int(v["tables"]["predictions"]["rows"]) for v in mm.get("members", {}).values())
+        if mem_pred_rows and mem_pred_rows != parquet_rows:
+            raise ValueError(
+                f"Tổng dòng predictions 5 gói thành viên ({mem_pred_rows}) khác bảng chính ({parquet_rows})."
+            )
+
+
+def build_poster(
+    *,
+    m2_summary_path: Path,
+    m3_workspace: Path,
+    output_pptx: Path,
+    logos_dir: Path = Path("assets/logos"),
+    book_summary_path: Path = Path("build/m2_book_staging/report_summary.json"),
+) -> dict[str, Any]:
+    logo_paths = {fname: logos_dir / fname for fname in REQUIRED_LOGO_FILES}
+    for fname, lp in logo_paths.items():
+        if not lp.is_file():
+            raise FileNotFoundError(f"Thiếu tệp logo bắt buộc: {lp}")
+
     m2_summary = json.loads(m2_summary_path.read_text(encoding="utf-8"))
     m3_summary = json.loads((m3_workspace / "m3_results_summary.json").read_text(encoding="utf-8"))
     hf_manifest = json.loads((m3_workspace / "hf_staging_manifest.json").read_text(encoding="utf-8"))
+    _assert_poster_data_consistency(m3_workspace, m3_summary, hf_manifest)
     feature_eda = json.loads((m3_workspace / "m3_feature_eda.json").read_text(encoding="utf-8"))
+    err_path = m3_workspace / "m3_error_analysis.json"
+    err_analysis = json.loads(err_path.read_text(encoding="utf-8")) if err_path.is_file() else {"test_positive_not_rank1": 0}
+    book_summary = json.loads(book_summary_path.read_text(encoding="utf-8")) if book_summary_path.is_file() else {}
 
     charts_dir = output_pptx.parent / "charts"
     charts = render_charts(m2_summary, m3_summary, charts_dir, feature_eda=feature_eda)
 
     qr_specs = [
-        ("Mã nguồn", "https://github.com/NguyenQuocDat06-AI/arxiv-harvester", charts_dir / "qr_github.png"),
-        ("Báo cáo Book", "https://nguyenquocdat06-ai.github.io/arxiv-harvester-book/", charts_dir / "qr_book.png"),
-        ("Dữ liệu HF", "https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data", charts_dir / "qr_hf.png"),
+        ("Mã nguồn", ["github.com/", "NguyenQuocDat06-AI/", "arxiv-harvester"], "https://github.com/NguyenQuocDat06-AI/arxiv-harvester", charts_dir / "qr_github.png", "github_logo.png"),
+        ("Báo cáo Book", ["nguyenquocdat06-ai.", "github.io/", "arxiv-harvester-book"], "https://nguyenquocdat06-ai.github.io/arxiv-harvester-book/", charts_dir / "qr_book.png", "jupyter_logo.png"),
+        ("Dữ liệu HF", ["huggingface.co/datasets/", "nquocdat06/", "arxiv-harvester-data"], "https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data", charts_dir / "qr_hf.png", "hf_logo.png"),
     ]
-    for _, q_url, q_path in qr_specs:
+    for _, _, q_url, q_path, _ in qr_specs:
         render_verified_qr_png(q_url, q_path)
 
     prs = Presentation()
@@ -791,226 +1173,269 @@ def build_poster(*, m2_summary_path: Path, m3_workspace: Path, output_pptx: Path
     prs.slide_height = Inches(A2_HEIGHT_IN)
     slide = prs.slides.add_slide(prs.slide_layouts[6])
 
-    _add_rect(slide, 0.0, 0.0, A2_WIDTH_IN, A2_HEIGHT_IN, CANVAS_BG)
+    # Nền giấy trắng chuẩn hội nghị khoa học
+    _add_rect(slide, 0.0, 0.0, A2_WIDTH_IN, A2_HEIGHT_IN, WHITE)
 
-    # ===== HEADER HỌC THUẬT ĐƠN SẮC (y = 0.00 -> 2.38 in) =====
-    _add_rect(slide, 0.0, 0.0, A2_WIDTH_IN, 2.38, NAVY)
+    # ===== HEADER HỘI NGHỊ KHOA HỌC VIỆT NAM (y = 0.00 -> 2.48 in) =====
+    _add_rect(slide, 0.0, 0.0, A2_WIDTH_IN, 0.10, HCMUS_BLUE)
 
-    tb_dept = slide.shapes.add_textbox(Inches(0.45), Inches(0.22), Inches(12.00), Inches(0.28))
-    _lock_tf(tb_dept.text_frame, left=0.02, right=0.02, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
-    p = tb_dept.text_frame.paragraphs[0]
-    p.text = "TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN, ĐHQG-HCM  |  KHOA CÔNG NGHỆ THÔNG TIN  |  NHẬP MÔN KHOA HỌC DỮ LIỆU"
+    # Logo Trường ĐH KHTN bên trái và Logo Khoa CNTT (FIT@HCMUS) bên phải (khoảng trắng >= 20%)
+    _add_logo_fit(slide, logo_paths["hcmus_logo.png"], x_center=1.42, y_center=1.24, max_w=1.84, max_h=1.54)
+    _add_logo_fit(slide, logo_paths["fit_hcmus_logo.png"], x_center=14.88, y_center=1.24, max_w=2.36, max_h=1.10)
+
+    cx, cw_hdr = 2.50, 11.06
+    tb_u1 = slide.shapes.add_textbox(Inches(cx), Inches(0.18), Inches(cw_hdr), Inches(0.23))
+    _lock_tf(tb_u1.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+    p = tb_u1.text_frame.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    p.text = "ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH  |  TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"
     p.font.name = FONT_NAME
-    p.font.size = Pt(10.8)
+    p.font.size = Pt(10.3)
     p.font.bold = True
-    p.font.color.rgb = HEADER_SUB
+    p.font.color.rgb = HCMUS_BLUE
 
-    tb_title = slide.shapes.add_textbox(Inches(0.45), Inches(0.54), Inches(12.00), Inches(1.00))
-    _lock_tf(tb_title.text_frame, left=0.02, right=0.02, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
+    tb_u2 = slide.shapes.add_textbox(Inches(cx), Inches(0.42), Inches(cw_hdr), Inches(0.22))
+    _lock_tf(tb_u2.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+    p = tb_u2.text_frame.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    p.text = "KHOA CÔNG NGHỆ THÔNG TIN  ·  ĐỒ ÁN MÔN HỌC NHẬP MÔN KHOA HỌC DỮ LIỆU"
+    p.font.name = FONT_NAME
+    p.font.size = Pt(9.6)
+    p.font.bold = True
+    p.font.color.rgb = STEEL
+
+    tb_title = slide.shapes.add_textbox(Inches(cx), Inches(0.67), Inches(cw_hdr), Inches(0.92))
+    _lock_tf(tb_title.text_frame, left=0.04, right=0.04, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
     p = tb_title.text_frame.paragraphs[0]
-    p.line_spacing = 1.14
+    p.alignment = PP_ALIGN.CENTER
+    p.line_spacing = 1.13
     p.text = "Thu thập dữ liệu đa phiên bản, phân tích cấu trúc LaTeX và khớp trích dẫn BibTeX trên 25.000 bài báo arXiv"
     p.font.name = FONT_NAME
-    p.font.size = Pt(22.0)
+    p.font.size = Pt(22.4)
     p.font.bold = True
-    p.font.color.rgb = WHITE
+    p.font.color.rgb = TITLE_NAVY
 
-    tb_auth = slide.shapes.add_textbox(Inches(0.45), Inches(1.58), Inches(12.00), Inches(0.68))
-    _lock_tf(tb_auth.text_frame, left=0.02, right=0.02, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
-    p1 = tb_auth.text_frame.paragraphs[0]
-    p1.text = "Nhóm thực hiện: Nguyễn Quốc Đạt (24120282), Nguyễn Đình Tuấn (24120237), Trần Nguyên Tân (24120438), Dương Phan Minh Trí (24120470), Trịnh Vỹ Triết (24120474)"
-    p1.font.name = FONT_NAME
-    p1.font.size = Pt(10.2)
-    p1.font.bold = True
-    p1.font.color.rgb = WHITE
-    p2 = tb_auth.text_frame.add_paragraph()
-    p2.space_before = Pt(3)
-    p2.text = "Mã nguồn: github.com/NguyenQuocDat06-AI/arxiv-harvester   |   Báo cáo M1-M2: nguyenquocdat06-ai.github.io/arxiv-harvester-book   |   Dữ liệu: huggingface.co/datasets/nquocdat06/arxiv-harvester-data"
+    tb_auth = slide.shapes.add_textbox(Inches(cx), Inches(1.62), Inches(cw_hdr), Inches(0.46))
+    _lock_tf(tb_auth.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+    for a_idx, auth_line in enumerate([
+        "Nguyễn Quốc Đạt (24120282), Nguyễn Đình Tuấn (24120237), Trần Nguyên Tân (24120438),",
+        "Dương Phan Minh Trí (24120470), Trịnh Vỹ Triết (24120474)",
+    ]):
+        pa = tb_auth.text_frame.paragraphs[0] if a_idx == 0 else tb_auth.text_frame.add_paragraph()
+        pa.alignment = PP_ALIGN.CENTER
+        pa.line_spacing = 1.14
+        pa.text = auth_line
+        pa.font.name = FONT_NAME
+        pa.font.size = Pt(10.0)
+        pa.font.bold = True
+        pa.font.color.rgb = TEXT_MAIN
+
+    tb_aff = slide.shapes.add_textbox(Inches(cx), Inches(2.10), Inches(cw_hdr), Inches(0.22))
+    _lock_tf(tb_aff.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+    p2 = tb_aff.text_frame.paragraphs[0]
+    p2.alignment = PP_ALIGN.CENTER
+    p2.text = "Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM (Chương trình Chuẩn)"
     p2.font.name = FONT_NAME
     p2.font.size = Pt(9.2)
-    p2.font.color.rgb = HEADER_SUB
+    p2.font.italic = True
+    p2.font.color.rgb = TEXT_MUTED
 
-    for qx, (q_lbl, _, q_img) in zip([12.74, 13.86, 14.98], qr_specs):
-        _add_rect(slide, qx, 0.46, 1.04, 1.38, WHITE, line=None)
-        slide.shapes.add_picture(str(q_img), Inches(qx + 0.08), Inches(0.52), width=Inches(0.88), height=Inches(0.88))
-        tb_ql = slide.shapes.add_textbox(Inches(qx + 0.02), Inches(1.44), Inches(1.00), Inches(0.34))
-        _lock_tf(tb_ql.text_frame, left=0.01, right=0.01, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
-        pq = tb_ql.text_frame.paragraphs[0]
-        pq.alignment = PP_ALIGN.CENTER
-        pq.text = q_lbl
-        pq.font.name = FONT_NAME
-        pq.font.size = Pt(8.5)
-        pq.font.bold = True
-        pq.font.color.rgb = NAVY
+    _add_rect(slide, 0.45, 2.40, 15.635, 0.045, HCMUS_BLUE)
+    _add_rect(slide, 0.45, 2.46, 15.635, 0.015, STEEL)
 
-    # ===== THANH TÓM TẮT SỐ LIỆU ĐỒNG NHẤT (y = 2.58, h = 1.16 in; 1 khung trắng chia 5 cột mảnh) =====
-    _add_rect(slide, 0.45, 2.58, 15.635, 1.16, WHITE, line=BORDER, line_pt=0.9)
-    best_model = m3_summary["best_model"]
-    best_test = m3_summary["models"][best_model]["test"]
-    s3_best_pos = feature_eda["stress_test"]["S3_missing_title_rescue"]["models"][best_model]["test"]["mrr_at_5_positive_only"]
-    sc = m2_summary["m2_status_counts"]
-    tex_verified = m2_summary["source_audit_summary"]["reasons"]["tex_verified"]
-    parsed_pct = (sc["success"] + sc["partial"]) / tex_verified * 100.0
-    elem_red = m2_summary["m2_deduplication"]["elements"]["reduction_rate"] * 100.0
-    bib_red = m2_summary["m2_deduplication"]["bibtex"]["reduction_rate"] * 100.0
-    hf_gb = hf_manifest["total_bytes"] / (1024 ** 3)
-    total_hf_rows = sum(t["rows"] for t in hf_manifest["tables"].values())
-
-    summary_stats = [
-        ("25.000 bài báo", "41.498 phiên bản (5 phân vùng)"),
-        (f"{fmt_dec_vi(parsed_pct, 2)}% nguồn TeX", "Dựng được cây cấu trúc (M2)"),
-        (f"-{fmt_dec_vi(elem_red, 2)}% / -{fmt_dec_vi(bib_red, 2)}%", "Tỷ lệ khử trùng Elements và BibTeX"),
-        (f"MRR@5 = {fmt_dec_vi(best_test['mrr_at_5_positive_only'], 4)}", f"373 cặp khớp (ẩn tiêu đề: {fmt_dec_vi(s3_best_pos, 4)})"),
-        (f"{fmt_dec_vi(total_hf_rows / 1e6, 2)} triệu dòng", f"6 bảng Parquet ({fmt_dec_vi(hf_gb, 2)} GiB, 38 shards)"),
-    ]
-    col_stat_w = 15.635 / 5.0
-    for idx, (val_txt, sub_txt) in enumerate(summary_stats):
-        sx = 0.45 + idx * col_stat_w
-        if idx > 0:
-            _add_rect(slide, sx, 2.74, 0.012, 0.84, HAIRLINE, line=None)
-        tb = slide.shapes.add_textbox(Inches(sx + 0.06), Inches(2.64), Inches(col_stat_w - 0.12), Inches(1.04))
-        tf = _lock_tf(tb.text_frame, left=0.02, right=0.02, top=0.02, bottom=0.02, anchor=MSO_ANCHOR.MIDDLE)
-        pv = tf.paragraphs[0]
-        pv.alignment = PP_ALIGN.CENTER
-        pv.text = val_txt
-        pv.font.name = FONT_NAME
-        pv.font.size = Pt(17.0)
-        pv.font.bold = True
-        pv.font.color.rgb = NAVY
-        ps = tf.add_paragraph()
-        ps.alignment = PP_ALIGN.CENTER
-        ps.space_before = Pt(3)
-        ps.text = sub_txt
-        ps.font.name = FONT_NAME
-        ps.font.size = Pt(9.5)
-        ps.font.color.rgb = TEXT_MUTED
-
-    # ===== CỘT TRÁI & CỘT PHẢI (y = 3.94 -> 22.66 in, tổng cao 18.72 in) =====
+    # ===== THÂN BỐ CỤC 2 CỘT HỌC THUẬT (y = 2.64 -> 21.14 in) =====
     lx, rx, cw = 0.45, 8.465, 7.62
-    card_bounds: list[tuple[str, float, float, float, float]] = []
+    section_bounds: list[tuple[str, float, float, float, float]] = []
     headers: list[Any] = []
 
-    # --- Mục 1 (Trái trên: 3.94 -> 7.98, h = 4.04 in) ---
-    _, h1 = _add_section_box(slide, lx, 3.94, cw, 4.04, "1. Kiến trúc quy trình xử lý đầu - cuối (M1 - M2 - M3)")
-    headers.append(h1)
-    card_bounds.append(("S1", lx, 3.94, lx + cw, 7.98))
+    _add_rect(slide, 8.267, 2.64, 0.012, 18.50, BORDER)
 
-    stages = [
-        ("Giai đoạn M1", "Thu thập metadata, nguồn TeX/Bib/BBL và trích dẫn S2"),
-        ("Giai đoạn M2", "Dựng cây phân cấp LaTeX, chuẩn hóa và khử trùng 2 tầng"),
-        ("Giai đoạn M3", "Trích xuất 25 đặc trưng cổ điển, huấn luyện LightGBM"),
-        ("Đóng gói dữ liệu", "Xuất bản 6 bảng Parquet phẳng chuẩn Hugging Face"),
-    ]
-    sw, sgap = 1.62, 0.25
-    sx0 = lx + (cw - (4 * sw + 3 * sgap)) / 2.0
-    for i, (st_t, st_d) in enumerate(stages):
-        sx = sx0 + i * (sw + sgap)
-        box = _add_rect(slide, sx, 4.54, sw, 0.94, SUBTLE_BG, line=BORDER, line_pt=0.85)
-        _add_rect(slide, sx, 4.54, sw, 0.05, NAVY, line=None)
-        tf_s = _lock_tf(box.text_frame, left=0.06, right=0.06, top=0.06, bottom=0.04, anchor=MSO_ANCHOR.MIDDLE)
-        p_st = tf_s.paragraphs[0]
-        p_st.alignment = PP_ALIGN.CENTER
-        p_st.text = st_t
-        p_st.font.name = FONT_NAME
-        p_st.font.size = Pt(9.7)
-        p_st.font.bold = True
-        p_st.font.color.rgb = NAVY
-        p_sd = tf_s.add_paragraph()
-        p_sd.alignment = PP_ALIGN.CENTER
-        p_sd.space_before = Pt(3)
-        p_sd.line_spacing = 1.15
-        p_sd.text = st_d
-        p_sd.font.name = FONT_NAME
-        p_sd.font.size = Pt(8.4)
-        p_sd.font.color.rgb = TEXT_MUTED
-        if i < 3:
-            arr = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(sx + sw + 0.045), Inches(4.93), Inches(0.16), Inches(0.15))
-            arr.fill.solid()
-            arr.fill.fore_color.rgb = BORDER
-            arr.line.fill.background()
-
-    _add_clean_list(
-        slide, lx + 0.16, 5.64, cw - 0.32, 2.22,
-        [
-            ("Thu thập dữ liệu (M1)", "Truy vấn lô Atom XML kết hợp OAI-PMH (oaipmh.arxiv.org), tách riêng khóa nhịp mạng arXiv (tối thiểu 3 giây/yêu cầu) và Semantic Scholar; lọc bỏ tệp ảnh ngay trong luồng giải nén tar, giữ lại .tex, .bib và .bbl."),
-            ("Phân tích cấu trúc (M2)", "Tự động xác định tệp gốc biên dịch, mở rộng \\input/\\include, xây dựng cây phân cấp (Document, Section, Paragraph, List, Sentence, Formula, Figure), đồng nhất ký hiệu toán và đổi khóa \\cite{} xuyên phiên bản."),
-            ("Kiểm chuẩn ngoài bộ nhớ", "Đối soát toàn vẹn khóa chính, khóa ngoại và tính phi chu trình (DAG) cho từng phiên bản bằng chỉ mục SQLite trên đĩa, giữ mức RAM trung bình chỉ 240 MiB trên Google Colab CPU-only."),
-        ],
-        font_size=10.65,
-        space_after=6.2,
-        line_spacing=1.22,
-    )
-
-    # --- Mục 2 (Trái giữa: 8.18 -> 16.06, h = 7.88 in) ---
-    _, h2 = _add_section_box(slide, lx, 8.18, cw, 7.88, "2. Kết quả thu thập (M1), phân tích (M2) và đặc trưng dữ liệu đầu vào")
-    headers.append(h2)
-    card_bounds.append(("S2", lx, 8.18, lx + cw, 16.06))
-
+    best_model = m3_summary["best_model"]
+    best_test = m3_summary["models"][best_model]["test"]
+    best_tm = m3_summary["models"][best_model]["test_manual"]
+    best_ta = m3_summary["models"][best_model]["test_auto"]
+    heur_test = m3_summary["models"]["heuristic_baseline"]["test"]
+    lr_test = m3_summary["models"]["logistic_regression"]["test"]
+    rf_test = m3_summary["models"]["random_forest"]["test"]
+    s1_best = feature_eda["stress_test"]["S1_no_explicit_id"]["models"][best_model]["test"]
+    s2_best = feature_eda["stress_test"]["S2_noisy_bbl_title"]["models"][best_model]["test"]
+    s3_best = feature_eda["stress_test"]["S3_missing_title_rescue"]["models"][best_model]["test"]
+    s3_heur = feature_eda["stress_test"]["S3_missing_title_rescue"]["models"]["heuristic_baseline"]["test"]
+    s3_best_pos = s3_best["mrr_at_5"]
+    s3_delta_pos = s3_best_pos - s3_heur["mrr_at_5"]
+    cv_all_main = feature_eda["manual_5fold_cv"]
+    cv_s0_lr = cv_all_main["S0_clean"]["models"]["logistic_regression"]["mrr_at_5_mean"]
+    cv_s2_lr = cv_all_main["S2_noisy_bbl_title"]["models"]["logistic_regression"]["mrr_at_5_mean"]
+    cv_s3_lr = cv_all_main["S3_missing_title_rescue"]["models"]["logistic_regression"]["mrr_at_5_mean"]
+    cv_s0_lgb = cv_all_main["S0_clean"]["models"][best_model]["mrr_at_5_mean"]
+    cv_s2_lgb = cv_all_main["S2_noisy_bbl_title"]["models"][best_model]["mrr_at_5_mean"]
+    cv_s3_a3 = cv_all_main["S3_missing_title_rescue"]["ablation"]["A3_full_with_m2_hierarchy"]
     bm = m2_summary["benchmark_summary"]
-    _add_clean_list(
-        slide, lx + 0.16, 8.76, cw - 0.32, 2.06,
-        [
-            ("Độ phủ thu thập M1", f"Hợp nhất 25.000 bài báo từ 5 thành viên (0 trùng lặp), kiểm toán 41.487/41.498 phiên bản (38.554 bản có TeX, 2.764 bản chỉ có PDF); giảm 89,30% dung lượng nguồn sau lọc ảnh và thu thập {fmt_int_vi(m2_summary['course_references'])} trích dẫn có đích arXiv."),
-            ("Hiệu năng xử lý M2", f"Thực thi 5 phiên độc lập trên Google Colab CPU-only trong {fmt_dec_vi(bm['total_profiler_sec'], 2)} giây (5 giờ 11 phút 32 giây, trung bình {fmt_dec_vi(bm['avg_sec_per_unique_publication'], 4)} giây/bài), đỉnh bộ nhớ RAM đạt {fmt_dec_vi(bm['max_session_peak_rss_mib'], 2)} MiB."),
-            ("Chất lượng cây và khử trùng", "Đạt 33.025 phiên bản thành công hoàn toàn (85,66% TeX) và 4.503 phiên bản bán phần (tổng 97,34% dựng được cây); khử trùng giảm 35,04% số dòng elements và 35,83% số dòng bibtex."),
-        ],
-        font_size=10.2,
-        space_after=4.8,
-        line_spacing=1.19,
-    )
-    slide.shapes.add_picture(str(charts["m1_m2"]), Inches(lx + 0.16), Inches(10.88), width=Inches(7.30), height=Inches(2.86))
-
-    # Đường kẻ phân tách thanh lịch thay cho hộp lồng hộp
-    _add_rect(slide, lx + 0.16, 13.84, 7.30, 0.012, HAIRLINE, line=None)
+    m1_ps = book_summary.get("m1", {}).get("performance_summary", {})
+    sc = m2_summary["m2_status_counts"]
+    dd = m2_summary["m2_deduplication"]
+    lbl = m3_summary["labeling"]
     meda = feature_eda["metadata_and_year_lag_eda"]
-    _add_clean_list(
-        slide, lx + 0.16, 13.94, 4.02, 1.98,
+    auc_by_name_main = {item["feature"]: item for item in feature_eda["feature_separation_auc"]}
+    hier_auth_stat = auc_by_name_main["hier_context_author_hit"]
+    hf_gb = hf_manifest["total_bytes"] / (1024 ** 3)
+    total_hf_rows = sum(t["rows"] for t in hf_manifest["tables"].values())
+    tex_verified = m2_summary["source_audit_summary"]["reasons"]["tex_verified"]
+    parsed_pct = (sc["success"] + sc["partial"]) / tex_verified * 100.0
+    elem_red = dd["elements"]["reduction_rate"] * 100.0
+    bib_red = dd["bibtex"]["reduction_rate"] * 100.0
+
+    # ==================== CỘT TRÁI ====================
+
+    # --- Mục 1: Giới thiệu và đặt vấn đề (2.64 -> 4.48) ---
+    headers.append(_add_academic_section(slide, lx, 2.64, cw, "1. GIỚI THIỆU VÀ ĐẶT VẤN ĐỀ"))
+    section_bounds.append(("S1", lx, 2.64, lx + cw, 4.48))
+    _add_rich_list(
+        slide, lx, 3.09, cw, 1.38,
         [
-            ("Khảo sát 29.309 mục BibTeX", f"Dữ liệu thực khuyết 13,6% tiêu đề, 14,3% tác giả, 70,8% DOI và chỉ {fmt_dec_vi(meda['has_explicit_arxiv_id_pct'], 1)}% có sẵn mã arXiv; 23,8% cặp khớp đúng lệch số tác giả do viết tắt 'et al.'."),
-            ("Độ trễ năm và ngữ cảnh câu", f"Chênh lệch năm xuất bản tập trung ở mức 0 năm (64,3%) và +1 năm (28,8%, cao gấp 95 lần mức -1 năm là 0,30%); {fmt_dec_vi(meda['has_m2_hierarchy_ctx_pct'], 2)}% mục BibTeX truy vết được câu chứa \\cite{{}} trong cây M2."),
+            ("Bối cảnh bài toán", "Kho bài báo arXiv tăng trưởng nhanh kèm mã nguồn LaTeX đa phiên bản, nhưng cấu trúc tài liệu và liên kết trích dẫn BibTeX chưa được chuẩn hóa đồng nhất ở quy mô lớn."),
+            ("Thách thức thực tế", f"Trên {fmt_int_vi(meda['n_entries_analyzed'])} mục BibTeX của {fmt_int_vi(feature_eda['n_papers_analyzed'])} bài khảo sát EDA: {fmt_dec_vi(meda['missing_doi_pct'], 1)}% thiếu DOI, {fmt_dec_vi(meda['missing_url_pct'], 1)}% thiếu URL, {fmt_dec_vi(meda['missing_title_pct'], 1)}% khuyết tiêu đề; đường ống chạy trên Colab CPU-only, không dùng LLM."),
+            ("Mục tiêu nghiên cứu", "Xây dựng đường ống khép kín M1 → M2 → M3 trên 25.000 bài (06/2024–02/2025), xuất bản 6 bảng Parquet trên Hugging Face và đạt MRR@5 ≥ 0,99 trên |Q| (theo Q&A M3)."),
         ],
-        font_size=9.75,
-        space_after=5.0,
-        line_spacing=1.18,
+        font_size=10.0,
+        space_after=3.6,
+        line_spacing=1.15,
     )
-    slide.shapes.add_picture(str(charts["year_lag"]), Inches(lx + 4.26), Inches(14.02), width=Inches(3.20), height=Inches(1.82))
 
-    # --- Mục 3 (Trái dưới: 16.26 -> 22.66, h = 6.40 in) ---
-    _, h3 = _add_section_box(slide, lx, 16.26, cw, 6.40, "3. Cấu trúc bộ dữ liệu 6 bảng Parquet xuất bản trên Hugging Face")
-    headers.append(h3)
-    card_bounds.append(("S3", lx, 16.26, lx + cw, 22.66))
+    # --- Mục 2: Phương pháp và kiến trúc hệ thống (4.58 -> 9.26) ---
+    headers.append(_add_academic_section(slide, lx, 4.58, cw, "2. PHƯƠNG PHÁP VÀ KIẾN TRÚC HỆ THỐNG"))
+    section_bounds.append(("S2", lx, 4.58, lx + cw, 9.26))
+    slide.shapes.add_picture(str(charts["architecture"]), Inches(lx), Inches(5.03), width=Inches(cw), height=Inches(2.30))
+    _add_caption(slide, lx, 7.35, cw, 0.22, "Hình 1:", "Kiến trúc 4 giai đoạn M1 → M2 → M3 và cơ chế truy vết ngữ cảnh \\cite{} từ cây M2.")
 
-    tbl_shape = slide.shapes.add_table(8, 5, Inches(lx + 0.17), Inches(16.84), Inches(7.28), Inches(3.82))
+    _add_rich_list(
+        slide, lx, 7.62, cw, 1.62,
+        [
+            ("Thu thập đa nguồn (M1)", "Truy vấn lô `id_list` Atom XML (50–100 mã) kết hợp OAI-PMH (`oaipmh.arxiv.org`), tách khóa nhịp ≥ 3s cho arXiv và Semantic Scholar; lọc ảnh trong tar, chỉ giữ `.tex`, `.bib`, `.bbl`."),
+            ("Phân tích cấu trúc (M2)", "Tìm tệp gốc `\\documentclass`, mở rộng `\\input`/`\\include`, dựng cây 13 loại `kind` (`document, section, sentence, block_formula, figure...`), chuẩn hóa toán và đổi khóa `\\cite{}`."),
+            ("Kiểm chuẩn ngoài bộ nhớ", "Đối soát khóa chính, khóa ngoại và tính phi chu trình (DAG) cho từng phiên bản bằng chỉ mục SQLite trên đĩa, giữ mức RAM trung bình 240,00 MiB (Python 3.13.18)."),
+        ],
+        font_size=9.85,
+        space_after=3.4,
+        line_spacing=1.14,
+    )
+
+    # --- Mục 3: Kết quả thu thập M1 và phân tích cấu trúc M2 (9.38 -> 15.02) ---
+    headers.append(_add_academic_section(slide, lx, 9.38, cw, "3. KẾT QUẢ THU THẬP (M1) VÀ PHÂN TÍCH CẤU TRÚC (M2)"))
+    section_bounds.append(("S3", lx, 9.38, lx + cw, 15.02))
+
+    _add_caption(
+        slide, lx, 9.81, cw, 0.22,
+        "Bảng 1:",
+        "Tổng hợp chỉ số thu thập, chất lượng cây cấu trúc và hiệu năng M1/M2 trên Google Colab CPU-only.",
+        align=PP_ALIGN.LEFT,
+    )
+
+    t1_shape = slide.shapes.add_table(6, 4, Inches(lx), Inches(10.05), Inches(cw), Inches(2.02))
+    t1 = t1_shape.table
+    for ci, cw_i in enumerate([0.66, 1.48, 1.62, 3.86]):
+        t1.columns[ci].width = Inches(cw_i)
+    for ri, rh_i in enumerate([0.30, 0.34, 0.35, 0.34, 0.34, 0.35]):
+        t1.rows[ri].height = Inches(rh_i)
+
+    m1_wall = float(m1_ps.get("all_5members_wall_sec", 208753.133))
+    m1_avg_p = float(m1_ps.get("all_5members_avg_sec_per_paper", 8.3501))
+    m1_avg_v = float(m1_ps.get("all_5members_avg_sec_per_version", 5.0304))
+    m1_peak = float(m1_ps.get("peak_rss_mib", 1227.73))
+    m1_mean_ram = float(m1_ps.get("weighted_avg_rss_mib", 686.54))
+    m1_disk_gib = float(m1_ps.get("max_member_end_disk_bytes", 8113340534)) / (1024 ** 3)
+
+    t1_headers = ["Mốc", "Hạng mục đo", "Kết quả", "Chi tiết kiểm toán dữ liệu và tài nguyên Colab CPU"]
+    t1_rows = [
+        ("M1", "Quy mô & lọc ảnh", "25.000 bài / -89,30%", f"41.498 bản (38.554 TeX, 2.764 PDF); {fmt_int_vi(m2_summary['course_references'])} cạnh arXiv (0 mồ côi)"),
+        ("M1", "Hiệu năng Colab CPU", f"{fmt_int_vi(round(m1_wall))} s ({fmt_dec_vi(m1_avg_p, 2)} s/bài)", f"6 phiên ({fmt_dec_vi(m1_avg_v, 2)} s/bản); RAM đỉnh {fmt_dec_vi(m1_peak, 2)} MiB, TB {fmt_dec_vi(m1_mean_ram, 2)} MiB; Đĩa {fmt_dec_vi(m1_disk_gib, 2)} GiB"),
+        ("M2", "Dựng cây cấu trúc", f"{fmt_dec_vi(parsed_pct, 2)}% nguồn TeX", f"{fmt_int_vi(sc['success'])} bản thành công (85,66%) và {fmt_int_vi(sc['partial'])} bản bán phần (13 kind)"),
+        ("M2", "Khử trùng 2 tầng", f"-{fmt_dec_vi(elem_red, 2)}% / -{fmt_dec_vi(bib_red, 2)}%", "Elements: 23,10M còn 15,01M dòng; BibTeX: 1,83M còn 1,18M dòng"),
+        ("M2", "Hiệu năng Colab CPU", f"{fmt_dec_vi(bm['total_profiler_sec'], 2)} s (0,75 s/bài)", f"5 phiên (reused = 0); RAM TB 240,00 MiB, đỉnh {fmt_dec_vi(bm['max_session_peak_rss_mib'], 2)} MiB"),
+    ]
+    for c_idx, h_txt in enumerate(t1_headers):
+        cell = t1.cell(0, c_idx)
+        cell.margin_left, cell.margin_right = Inches(0.05), Inches(0.05)
+        cell.margin_top, cell.margin_bottom = Inches(0.02), Inches(0.02)
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = TABLE_HDR
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        _set_booktabs_cell_borders(cell, top_hex="003F88", bottom_hex="2B6CB0", top_pt=1.2, bottom_pt=0.85)
+        p = cell.text_frame.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER if c_idx == 0 else (PP_ALIGN.RIGHT if c_idx == 2 else PP_ALIGN.LEFT)
+        p.text = h_txt
+        p.font.name = FONT_NAME
+        p.font.size = Pt(8.9)
+        p.font.bold = True
+        p.font.color.rgb = HCMUS_BLUE
+
+    for r_idx, row_data in enumerate(t1_rows, start=1):
+        bg = WHITE if r_idx % 2 == 1 else SUBTLE_BG
+        is_last = r_idx == len(t1_rows)
+        for c_idx, val in enumerate(row_data):
+            cell = t1.cell(r_idx, c_idx)
+            cell.margin_left, cell.margin_right = Inches(0.05), Inches(0.05)
+            cell.margin_top, cell.margin_bottom = Inches(0.02), Inches(0.02)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = bg
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            _set_booktabs_cell_borders(
+                cell, top_hex=None, bottom_hex="003F88" if is_last else "E2E8F0",
+                bottom_pt=1.2 if is_last else 0.55,
+            )
+            p = cell.text_frame.paragraphs[0]
+            p.alignment = PP_ALIGN.CENTER if c_idx == 0 else (PP_ALIGN.RIGHT if c_idx == 2 else PP_ALIGN.LEFT)
+            p.text = val
+            p.font.name = FONT_NAME
+            p.font.size = Pt(8.15 if c_idx == 3 else 8.35)
+            p.font.bold = c_idx in (0, 2)
+            p.font.color.rgb = HCMUS_BLUE if c_idx in (0, 2) else TEXT_MAIN
+
+    slide.shapes.add_picture(str(charts["m1_m2"]), Inches(lx), Inches(12.14), width=Inches(cw), height=Inches(2.60))
+    _add_caption(slide, lx, 14.78, cw, 0.22, "Hình 2:", "Phân bố trạng thái phân tích 41.498 phiên bản (a) và tỷ lệ khử trùng xuyên phiên bản (b).")
+
+    # --- Mục 4: Bộ dữ liệu 6 bảng Parquet trên Hugging Face (15.14 -> 21.14) ---
+    headers.append(_add_academic_section(slide, lx, 15.14, cw, "4. BỘ DỮ LIỆU 6 BẢNG PARQUET (HUGGING FACE)"))
+    section_bounds.append(("S4", lx, 15.14, lx + cw, 21.14))
+
+    _add_caption(
+        slide, lx, 15.59, cw, 0.23,
+        "Bảng 2:",
+        f"Cấu trúc, quy mô ({fmt_int_vi(total_hf_rows)} dòng, {fmt_dec_vi(hf_gb, 2)} GiB) và khóa chính của 6 bảng Parquet.",
+        align=PP_ALIGN.LEFT,
+    )
+
+    tbl_shape = slide.shapes.add_table(8, 5, Inches(lx), Inches(15.85), Inches(cw), Inches(3.72))
     tbl = tbl_shape.table
-    for ci, cw_i in enumerate([1.02, 0.96, 0.64, 1.02, 3.64]):
+    for ci, cw_i in enumerate([1.06, 1.00, 0.66, 1.04, 3.86]):
         tbl.columns[ci].width = Inches(cw_i)
-    for ri, rh_i in enumerate([0.42, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.40]):
+    for ri, rh_i in enumerate([0.38, 0.47, 0.47, 0.47, 0.47, 0.47, 0.47, 0.52]):
         tbl.rows[ri].height = Inches(rh_i)
 
     tbl_headers = ["Tên bảng", "Số dòng", "Shards", "Dung lượng", "Khóa chính và nội dung lưu trữ chính"]
     tbl_meta = [
-        ("papers", "Khóa (arxiv_id); tiêu đề, danh sách tác giả, ngày nộp các phiên bản và nơi công bố"),
-        ("references", "Khóa (arxiv_id, ref_arxiv_id); tiêu đề, tác giả, ngày nộp và mã S2 của bài được trích dẫn"),
-        ("elements", "Khóa (element_id); phân loại nút cấu trúc và nội dung văn bản, công thức, bảng biểu"),
-        ("hierarchy", "Khóa (arxiv_id, version, element_id, parent_id); quan hệ cha - con theo từng phiên bản"),
-        ("bibtex", "Khóa (arxiv_id, citation_key); thông tin tham khảo hợp nhất từ .bib, \\bibitem và .bbl"),
-        ("predictions", "Khóa (arxiv_id, citation_key); phân vùng dữ liệu, nhãn thực và Top-5 ứng viên dự đoán"),
+        ("papers", "Khóa (arxiv_id); tiêu đề, tác giả, ngày nộp phiên bản, nơi công bố"),
+        ("references", "Khóa (arxiv_id, ref_arxiv_id); siêu dữ liệu và mã S2 bài trích dẫn"),
+        ("elements", "Khóa (element_id); loại nút cấu trúc và nội dung câu, công thức, bảng"),
+        ("hierarchy", "Khóa (arxiv_id, version, element_id, parent_id); cây theo phiên bản"),
+        ("bibtex", "Khóa (arxiv_id, citation_key); mục trích dẫn hợp nhất .bib và .bbl"),
+        ("predictions", "Khóa (arxiv_id, citation_key); phân vùng, nhãn thực và Top-5 ứng viên"),
     ]
     for c_idx, h_txt in enumerate(tbl_headers):
         cell = tbl.cell(0, c_idx)
         cell.margin_left, cell.margin_right = Inches(0.05), Inches(0.05)
         cell.margin_top, cell.margin_bottom = Inches(0.02), Inches(0.02)
         cell.fill.solid()
-        cell.fill.fore_color.rgb = HEADER_BAND
+        cell.fill.fore_color.rgb = TABLE_HDR
         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        _set_booktabs_cell_borders(cell, top_hex="1B365D", bottom_hex="94A3B8", top_pt=1.2, bottom_pt=0.9)
+        _set_booktabs_cell_borders(cell, top_hex="003F88", bottom_hex="2B6CB0", top_pt=1.3, bottom_pt=0.9)
         p = cell.text_frame.paragraphs[0]
         p.alignment = PP_ALIGN.RIGHT if c_idx in (1, 3) else (PP_ALIGN.CENTER if c_idx == 2 else PP_ALIGN.LEFT)
         p.text = h_txt
         p.font.name = FONT_NAME
-        p.font.size = Pt(9.2)
+        p.font.size = Pt(9.0)
         p.font.bold = True
-        p.font.color.rgb = NAVY
+        p.font.color.rgb = HCMUS_BLUE
 
     for r_idx, (tname, desc) in enumerate(tbl_meta, start=1):
         tinfo = hf_manifest["tables"][tname]
@@ -1028,10 +1453,10 @@ def build_poster(*, m2_summary_path: Path, m3_workspace: Path, output_pptx: Path
             p = cell.text_frame.paragraphs[0]
             p.alignment = PP_ALIGN.RIGHT if c_idx in (1, 3) else (PP_ALIGN.CENTER if c_idx == 2 else PP_ALIGN.LEFT)
             p.text = val
-            p.font.name = FONT_NAME
-            p.font.size = Pt(8.6 if c_idx == 4 else 9.0)
+            p.font.name = FONT_MONO if c_idx == 0 else FONT_NAME
+            p.font.size = Pt(8.5 if c_idx == 4 else (8.7 if c_idx == 0 else 8.9))
             p.font.bold = c_idx == 0
-            p.font.color.rgb = NAVY if c_idx == 0 else TEXT_MAIN
+            p.font.color.rgb = HCMUS_BLUE if c_idx == 0 else TEXT_MAIN
 
     total_shards = sum(t["shards"] for t in hf_manifest["tables"].values())
     tot_vals = [
@@ -1039,7 +1464,7 @@ def build_poster(*, m2_summary_path: Path, m3_workspace: Path, output_pptx: Path
         fmt_int_vi(total_hf_rows),
         str(total_shards),
         f"{fmt_dec_vi(hf_gb, 2)} GiB",
-        "Định dạng Parquet nén Snappy, schema phẳng, tương thích trực tiếp với Hugging Face Viewer",
+        "Parquet nén Snappy, schema phẳng (Hugging Face Viewer)",
     ]
     for c_idx, val in enumerate(tot_vals):
         cell = tbl.cell(7, c_idx)
@@ -1048,103 +1473,229 @@ def build_poster(*, m2_summary_path: Path, m3_workspace: Path, output_pptx: Path
         cell.fill.solid()
         cell.fill.fore_color.rgb = TOTAL_BG
         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        _set_booktabs_cell_borders(cell, top_hex="94A3B8", bottom_hex="1B365D", top_pt=0.85, bottom_pt=1.2)
+        _set_booktabs_cell_borders(cell, top_hex="2B6CB0", bottom_hex="003F88", top_pt=0.9, bottom_pt=1.3)
         p = cell.text_frame.paragraphs[0]
         p.alignment = PP_ALIGN.RIGHT if c_idx in (1, 3) else (PP_ALIGN.CENTER if c_idx == 2 else PP_ALIGN.LEFT)
         p.text = val
         p.font.name = FONT_NAME
-        p.font.size = Pt(8.6 if c_idx == 4 else 9.0)
+        p.font.size = Pt(8.5 if c_idx == 4 else 8.9)
         p.font.bold = True
-        p.font.color.rgb = NAVY
+        p.font.color.rgb = HCMUS_BLUE
 
-    _add_clean_list(
-        slide, lx + 0.16, 20.80, cw - 0.32, 1.72,
+    _add_rich_list(
+        slide, lx, 19.67, cw, 1.44,
         [
-            ("Quy cách đóng gói và kiểm chuẩn", "Tổ chức theo cấu trúc data/<tên_bảng>/*.parquet kèm thẻ mô tả YAML, không chứa chuỗi JSON lồng nhau; kiểm định khóa ngoại và cấu trúc cây DAG đạt 0 lỗi (structural_valid = True)."),
-            ("Đối chiếu dung lượng lưu trữ", "Gộp 75.000 tệp Parquet thành viên (3,89 GiB) và thư mục parsed/ (3,93 GiB) thành 38 phân mảnh nén Snappy chuẩn Hugging Face giúp tối ưu tổng dung lượng 6 bảng còn 3,92 GiB."),
-            ("Phân tách theo thành viên", "Ngoài kho hợp nhất 25.000 bài, dữ liệu được tách thành 5 kho cá nhân (5.000 bài/thành viên) bảo toàn đầy đủ 6 bảng và tập gán nhãn riêng."),
+            ("Đóng gói và kiểm chuẩn", "Hợp nhất 75.000 tệp thành viên (3,89 GiB) thành 38 phân mảnh Parquet nén Snappy (3,92 GiB); kiểm định khóa ngoại và đồ thị DAG đạt 0 lỗi (`structural_valid = True`)."),
+            ("Phân tách theo thành viên", "Tách 5 gói dữ liệu cá nhân độc lập (5.000 bài/thành viên) bảo toàn đầy đủ 6 bảng và phần tập nhãn phục vụ nộp bài riêng trên Hugging Face theo Q&A M3."),
         ],
-        font_size=10.25,
-        space_after=5.2,
-        line_spacing=1.20,
-    )
-
-    # --- Mục 4 (Phải trên: 3.94 -> 10.06, h = 6.12 in) ---
-    _, h4 = _add_section_box(slide, rx, 3.94, cw, 6.12, "4. Gán nhãn dữ liệu và thiết kế 25 đặc trưng khớp trích dẫn (M3)")
-    headers.append(h4)
-    card_bounds.append(("S4", rx, 3.94, rx + cw, 10.06))
-
-    lbl = m3_summary["labeling"]
-    _add_clean_list(
-        slide, rx + 0.16, 4.52, cw - 0.32, 2.08,
-        [
-            ("Tập gán nhãn và chia tách dữ liệu", f"Gồm {lbl['manual_papers']} bài gán nhãn thủ công (5 bài/thành viên, {fmt_int_vi(lbl['manual_entries'])} mục) và {fmt_int_vi(lbl['auto_papers'])} bài tự động (12,0%, {fmt_int_vi(lbl['auto_entries'])} mục, tạo 5,80 triệu cặp ứng viên). Chia theo arxiv_id gồm Train (161.515 mục), Valid (414 mục) và Test (540 mục); TF-IDF chỉ huấn luyện trên Train."),
-            ("Nhóm đặc trưng metadata và tương đối (21 biến)", "Làm sạch macro LaTeX và dấu tiếng châu Âu; kết hợp 7 độ đo tiêu đề, 5 độ đo họ tác giả (bền với 'et al.'), 5 biến thời gian/khóa trích dẫn cùng 4 biến vị trí tương đối trong danh sách tham khảo của bài."),
-            ("Nhóm đặc trưng ngữ cảnh cây cấu trúc M2 (4 biến)", "Truy vết câu văn chứa lệnh \\cite{} và tiêu đề mục cha từ bảng elements/hierarchy: tỷ lệ xuất hiện họ tác giả trong câu trích dẫn ở cặp đúng cao gấp 8,6 lần cặp sai (63,9% so với 7,4%, ROC-AUC = 0,7825)."),
-        ],
-        font_size=10.4,
-        space_after=5.4,
-        line_spacing=1.20,
-    )
-    slide.shapes.add_picture(str(charts["features"]), Inches(rx + 0.16), Inches(6.68), width=Inches(7.30), height=Inches(3.25))
-
-    # --- Mục 5 (Phải giữa: 10.26 -> 18.14, h = 7.88 in) ---
-    _, h5 = _add_section_box(slide, rx, 10.26, cw, 7.88, "5. Kết quả thực nghiệm xếp hạng và kiểm định độ bền mô hình (M3)")
-    headers.append(h5)
-    card_bounds.append(("S5", rx, 10.26, rx + cw, 18.14))
-
-    slide.shapes.add_picture(str(charts["formula"]), Inches(rx + 0.16), Inches(10.80), width=Inches(7.30), height=Inches(0.48))
-    slide.shapes.add_picture(str(charts["models"]), Inches(rx + 0.16), Inches(11.34), width=Inches(7.30), height=Inches(2.56))
-    slide.shapes.add_picture(str(charts["ablation"]), Inches(rx + 0.16), Inches(13.96), width=Inches(7.30), height=Inches(2.40))
-
-    best_manual = m3_summary["models"][best_model]["test_manual"]
-    best_auto = m3_summary["models"][best_model]["test_auto"]
-    _add_rect(slide, rx + 0.16, 16.44, 7.30, 0.012, HAIRLINE, line=None)
-    _add_clean_list(
-        slide, rx + 0.16, 16.54, cw - 0.32, 1.52,
-        [
-            ("Kết quả trên tập Test cố định (|Q| = 373 cặp khớp)", f"Theo Q&A M3 (|Q| chỉ gồm mục có đích arXiv), LightGBM Ranker đạt MRR@5 = {fmt_dec_vi(best_test['mrr_at_5_positive_only'], 4)} và Recall@1 = 100% trên cả Test-Manual (231 mục) lẫn Test-Auto (142 mục), kể cả khi ẩn ID/DOI (nếu chia toàn bảng 540 dòng bằng 0,6907: Manual 0,8885; Auto 0,5071)."),
-            ("Kiểm định suy giảm tiêu đề .bbl (S2, S3 và 5-Fold CV)", f"Khi ẩn hoàn toàn tiêu đề trên Test (S3), LightGBM đạt MRR@5 = {fmt_dec_vi(s3_best_pos, 4)} (Recall@1 = 97,32% so với 80,97% của Heuristic, tăng +0,1037). Trên 5-Fold CV Manual (|Q| = 1.003), A3 đủ 25 đặc trưng có ngữ cảnh M2 đạt cao nhất (0,9781; Recall@1 = 96,05%)."),
-        ],
-        font_size=9.85,
-        space_after=4.8,
+        font_size=9.95,
+        space_after=4.4,
         line_spacing=1.18,
     )
 
-    # --- Mục 6 (Phải dưới: 18.34 -> 22.66, h = 4.32 in) ---
-    _, h6 = _add_section_box(slide, rx, 18.34, cw, 4.32, "6. Phân tích lỗi và kết luận")
-    headers.append(h6)
-    card_bounds.append(("S6", rx, 18.34, rx + cw, 22.66))
+    # ==================== CỘT PHẢI ====================
 
-    _add_clean_list(
-        slide, rx + 0.16, 18.92, cw - 0.32, 3.58,
+    # --- Mục 5: Khớp trích dẫn BibTeX và thiết kế đặc trưng (2.64 -> 8.20) ---
+    headers.append(_add_academic_section(slide, rx, 2.64, cw, "5. KHỚP TRÍCH DẪN BIBTEX VÀ THIẾT KẾ ĐẶC TRƯNG (M3)"))
+    section_bounds.append(("S5", rx, 2.64, rx + cw, 8.20))
+    auto_pct = lbl["auto_fraction_of_remaining"] * 100.0
+    cand_m = m3_summary["candidate_pairs_total"] / 1_000_000.0
+    sp_cnt = lbl["split_entries"]
+    lag0_pct = meda["year_lag_distribution"]["0"]["pct"]
+    lag1_pct = meda["year_lag_distribution"]["1"]["pct"]
+    eda_pairs_m = feature_eda["n_candidate_pairs_analyzed"] / 1_000_000.0
+    eda_papers = int(feature_eda["n_papers_analyzed"])
+    _add_rich_list(
+        slide, rx, 3.09, cw, 1.55,
         [
-            ("Phạm vi phủ arXiv và lý do MRR@5 chuẩn đạt 1,0000", "Trong 540 mục của tập Test có 373 mục mang đích arXiv (231/260 Manual, 142/280 Auto) và 167 mục (30,93%) là sách hoặc bài ngoài arXiv được để null rồi loại khỏi |Q| theo Q&A M3. Nhóm bổ sung kiểm định ẩn ID/tiêu đề (S1, S2, S3) để phân tách năng lực thực giữa các mô hình."),
-            ("Các trường hợp gây nhầm lẫn khi thiếu tiêu đề", "Trong thử nghiệm ẩn tiêu đề trên tập Test, chỉ có 10/373 mục (2,68%) không xếp hạng 1 do ba nguyên nhân thực tế: (1) hai bài cùng tác giả đầu và năm được trích dẫn gộp trong cùng lệnh \\cite{a,b}, (2) bài báo đổi tiêu đề hoàn toàn khi đăng tạp chí (5,4%), và (3) mục \\nocite{*} không xuất hiện trong văn bản (1,95%)."),
-            ("Chuyển dịch độ quan trọng đặc trưng", "Khi đủ trường dữ liệu, hai đặc trưng vị trí tương đối trong tập ứng viên đóng góp 98,3% mức tăng thông tin (Gain) của LightGBM; khi thiếu tiêu đề, mô hình tự động dựa vào họ tác giả, độ trễ năm có dấu và độ tương đồng câu trích dẫn từ cây M2."),
-            ("Tính tái lập và tuân thủ quy định", "Toàn bộ hệ thống chỉ sử dụng các thuật toán học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện), có kiểm thử tự động trên GitHub Actions, báo cáo thực thi động trên Jupyter Book và dữ liệu mở trên Hugging Face."),
+            ("Gán nhãn và chia tách", f"{lbl['manual_papers']} bài ngẫu nhiên (`Q ≥ 20`/bài; `labels/manual_labels_reviewed.jsonl`: {fmt_int_vi(lbl['manual_entries'])} mục, {fmt_int_vi(lbl['manual_positive_entries'])} khớp, gồm 85 ca khó) + {fmt_int_vi(lbl['auto_papers'])} bài Auto ({fmt_dec_vi(auto_pct, 1)}%; {fmt_dec_vi(cand_m, 2)}M cặp). Dòng JSONL: `{{\"arxiv_id\", \"citation_key\", \"groundtruth_arxiv_id\"}}`; chia theo bài báo (Train {fmt_int_vi(sp_cnt['train'])}, Valid {fmt_int_vi(sp_cnt['valid'])}, Test {fmt_int_vi(sp_cnt['test'])})."),
+            ("Metadata và vị trí (21 biến)", f"Chuẩn hóa lệnh LaTeX và dấu tiếng châu Âu; 7 độ đo tiêu đề, 5 họ tác giả (bền với `et al.`), 5 biến thời gian/khóa phản ánh Δy (0 năm: {fmt_dec_vi(lag0_pct, 2)}%; +1 năm: {fmt_dec_vi(lag1_pct, 2)}%) và 4 biến vị trí tương đối."),
+            ("Ngữ cảnh cây M2 (4 biến)", f"Truy vết câu `\\cite{{}}` từ `elements`/`hierarchy` (đạt {fmt_dec_vi(meda['has_m2_hierarchy_ctx_pct'], 2)}%): khi thiếu tiêu đề `.bbl`, họ tác giả trong câu tách rõ cặp đúng/sai ({fmt_dec_vi(hier_auth_stat['pos_mean']*100, 2)}% vs {fmt_dec_vi(hier_auth_stat['neg_mean']*100, 2)}%; AUC = {fmt_dec_vi(hier_auth_stat['roc_auc'], 4)})."),
         ],
-        font_size=10.35,
-        space_after=5.6,
-        line_spacing=1.20,
+        font_size=9.55,
+        space_after=3.2,
+        line_spacing=1.13,
+    )
+    slide.shapes.add_picture(str(charts["features"]), Inches(rx), Inches(4.67), width=Inches(cw), height=Inches(3.27))
+    _add_caption(slide, rx, 7.96, cw, 0.22, "Hình 3:", f"ROC-AUC trên mẫu EDA {fmt_int_vi(eda_papers)} bài ({fmt_dec_vi(eda_pairs_m, 2)}M cặp ứng viên) (a) và phân bố độ trễ năm Δy (b).")
+
+    # --- Mục 6: Kết quả xếp hạng và kiểm định độ bền mô hình (8.34 -> 16.72) ---
+    headers.append(_add_academic_section(slide, rx, 8.34, cw, "6. KẾT QUẢ XẾP HẠNG VÀ KIỂM ĐỊNH ĐỘ BỀN MÔ HÌNH (M3)"))
+    section_bounds.append(("S6", rx, 8.34, rx + cw, 16.72))
+
+    slide.shapes.add_picture(str(charts["formula"]), Inches(rx), Inches(8.78), width=Inches(cw), height=Inches(0.76))
+    slide.shapes.add_picture(str(charts["models"]), Inches(rx), Inches(9.58), width=Inches(cw), height=Inches(2.72))
+    _add_caption(
+        slide, rx, 12.32, cw, 0.22,
+        "Hình 4:",
+        f"MRR@5 (|Q|) và khoảng tin cậy Bootstrap 95%: Test 10 bài 5M+5A (a) và 5-Fold Manual CV {lbl['manual_papers']} bài trên S0/S2/S3 (b).",
+    )
+    slide.shapes.add_picture(str(charts["ablation"]), Inches(rx), Inches(12.58), width=Inches(cw), height=Inches(2.26))
+    _add_caption(slide, rx, 14.86, cw, 0.22, "Hình 5:", f"Đóng góp từng nhóm đặc trưng (Ablation) trên 5-Fold Manual CV (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}, kịch bản ẩn tiêu đề).")
+
+    _add_rect(slide, rx, 15.13, cw, 0.012, BORDER)
+    delta_full = best_test["mrr_at_5"] - heur_test["mrr_at_5"]
+    best_ci = best_test["mrr_at_5_ci95"]
+    cv_s3_a2 = cv_all_main["S3_missing_title_rescue"]["ablation"]["A2_plus_pool_relative"]
+    cv_s0_rf = cv_all_main["S0_clean"]["models"]["random_forest"]["mrr_at_5_mean"]
+    cv_s3_rf = cv_all_main["S3_missing_title_rescue"]["models"]["random_forest"]["mrr_at_5_mean"]
+    _add_rich_list(
+        slide, rx, 15.19, cw, 1.48,
+        [
+            (
+                f"Tập Test 10 bài (5M+5A, |Q| = {fmt_int_vi(best_test['n_positive_entries'])})",
+                f"LightGBM và Logistic Regression cùng dẫn đầu MRR@5 = {fmt_dec_vi(best_test['mrr_at_5'], 4)} (CI95 [{fmt_dec_vi(best_ci['ci95_low'], 4)}; {fmt_dec_vi(best_ci['ci95_high'], 4)}], Recall@1 = {fmt_dec_vi(best_test['recall_at_1']*100, 2)}%, Recall@5 = {fmt_dec_vi(best_test['recall_at_5']*100, 0)}%; vượt Heuristic {fmt_dec_vi(heur_test['mrr_at_5'], 4)} +{fmt_dec_vi(delta_full, 4)} và RF {fmt_dec_vi(rf_test['mrr_at_5'], 4)}; chia {fmt_int_vi(best_test['n_entries'])} dòng = {fmt_dec_vi(best_test['mrr_at_5_all_rows'], 4)}).",
+            ),
+            (
+                f"5-Fold CV (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}) & Stress-Test",
+                f"Khi suy giảm `.bbl` trên tập Test (`S2`/`S3`), LightGBM (A3) dẫn đầu toàn diện (`S2: {fmt_dec_vi(s2_best['mrr_at_5'], 4)}`, `S3: {fmt_dec_vi(s3_best_pos, 4)}` tăng `A1→A3`). Trên 5-Fold CV, LightGBM vượt trội `S2` ({fmt_dec_vi(cv_s2_lgb, 4)}), còn tại `S3` khuyết tiêu đề, các khoảng CI 95% giao nhau ({fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_low'], 3)}–{fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_high'], 3)}) và A3 đạt `Recall@5` cao nhất ({fmt_dec_vi(cv_s3_a3['recall_at_5_mean']*100, 2)}%; RF/A2 nhỉnh nhẹ MRR@5 {fmt_dec_vi(cv_s3_rf, 4)}/{fmt_dec_vi(cv_s3_a2['mrr_at_5_mean'], 4)}).",
+            ),
+        ],
+        font_size=9.15,
+        space_after=3.2,
+        line_spacing=1.13,
     )
 
-    # ===== CHÂN TRANG ĐƠN GIẢN (y = 22.84, h = 0.546 in) =====
-    _add_rect(slide, 0.0, 22.84, A2_WIDTH_IN, A2_HEIGHT_IN - 22.84, NAVY)
-    tb_f = slide.shapes.add_textbox(Inches(0.45), Inches(22.90), Inches(15.64), Inches(0.30))
-    _lock_tf(tb_f.text_frame, left=0.02, right=0.02, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.MIDDLE)
-    pf = tb_f.text_frame.paragraphs[0]
-    pf.alignment = PP_ALIGN.CENTER
-    pf.text = "Đồ án Nhập môn Khoa học Dữ liệu (Chương trình Chuẩn)  |  Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM  |  Khổ đứng A2 (420 x 594 mm)"
-    pf.font.name = FONT_NAME
-    pf.font.size = Pt(9.8)
-    pf.font.color.rgb = HEADER_SUB
+    # --- Mục 7: Phân tích lỗi, kết luận và tài liệu tham khảo (16.82 -> 21.14) ---
+    headers.append(_add_academic_section(slide, rx, 16.82, cw, "7. PHÂN TÍCH LỖI, KẾT LUẬN VÀ TÀI LIỆU THAM KHẢO"))
+    section_bounds.append(("S7", rx, 16.82, rx + cw, 21.14))
+
+    n_test_null = best_test["n_entries"] - best_test["n_positive_entries"]
+    null_pct = n_test_null / max(1, best_test["n_entries"]) * 100.0
+    n_test_miss = int(err_analysis.get("test_positive_not_rank1", 0))
+    miss_pct = n_test_miss / max(1, best_test["n_positive_entries"]) * 100.0
+    misses = err_analysis.get("sample_misses", [])
+    miss_desc = ", ".join(f"`{m['citation_key']}` (đích `{m['groundtruth_arxiv_id']}`)" for m in misses[:2]) or "`sun2024zkllm`"
+    miss_paper = misses[0]["arxiv_id"] if misses else "2406.17548"
+    _add_rich_list(
+        slide, rx, 17.28, cw, 2.30,
+        [
+            ("Phạm vi phủ arXiv và quy ước |Q|", f"Trong {fmt_int_vi(best_test['n_entries'])} mục Test có {fmt_int_vi(n_test_null)} mục ({fmt_dec_vi(null_pct, 2)}%) ngoài arXiv mang nhãn `null`, được giữ trong `predictions` (Q&A STT 8) nhưng loại khỏi |Q| (STT 4); 25 bài `Q ≥ 20` kiểm duyệt tay bảo toàn nhiễu `.bbl`."),
+            ("Phân tích lỗi còn lại", f"LightGBM chỉ xếp hạng #2 ở {n_test_miss}/{fmt_int_vi(best_test['n_positive_entries'])} ca ({fmt_dec_vi(miss_pct, 2)}%): {miss_desc} trong `{miss_paper}` (`Recall@5 = 100%`) do đối thủ cùng năm/tác giả chia sẻ ngữ cảnh cây tương đồng; kết hợp điểm Test và `S2/S3`, LightGBM được chọn xuất bảng."),
+            ("Giới hạn và tính tái lập", "Ghi nhận 11 bản chờ ở M1 (99,97% xác minh) và quy ước M2 (`kind='paragraph'` dùng chung, khử trùng theo `(kind, content)`). Pipeline dùng 100% học máy cổ điển, tích hợp `pytest` + `compileall` trên CI, Jupyter Book (`--all`, `-W`) và dữ liệu HF."),
+        ],
+        font_size=9.50,
+        space_after=4.4,
+        line_spacing=1.16,
+    )
+
+    _add_rect(slide, rx, 19.62, cw, 0.012, BORDER)
+    tb_ref_hdr = slide.shapes.add_textbox(Inches(rx), Inches(19.68), Inches(cw), Inches(0.22))
+    _lock_tf(tb_ref_hdr.text_frame, left=0.03, right=0.03, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+    prh = tb_ref_hdr.text_frame.paragraphs[0]
+    prh.text = "Tài liệu tham khảo chính"
+    prh.font.name = FONT_NAME
+    prh.font.size = Pt(9.4)
+    prh.font.bold = True
+    prh.font.color.rgb = HCMUS_BLUE
+
+    tb_refs = slide.shapes.add_textbox(Inches(rx), Inches(19.92), Inches(cw), Inches(1.20))
+    _lock_tf(tb_refs.text_frame, left=0.03, right=0.03, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.TOP)
+    ref_items = [
+        ("[1] arXiv.org (2025). ", "arXiv API User's Manual & OAI-PMH Access.", " Cornell University. https://info.arxiv.org/help/api/"),
+        ("[2] Kinney, R., Anastasiades, C., Authur, R., et al. (2023). ", "The Semantic Scholar Open Data Platform.", " arXiv:2301.10140."),
+        ("[3] Ke, G., Meng, Q., Finley, T., et al. (2017). ", "LightGBM: A Highly Efficient Gradient Boosting Decision Tree.", " NeurIPS."),
+        ("[4] Executable Books Community (2020). ", "Jupyter Book (v1.0): Reproducible Publishing with MyST Markdown.", " Zenodo."),
+    ]
+    for r_i, (r_auth, r_title, r_venue) in enumerate(ref_items):
+        pr = tb_refs.text_frame.paragraphs[0] if r_i == 0 else tb_refs.text_frame.add_paragraph()
+        pr.space_after = Pt(2.2 if r_i < len(ref_items) - 1 else 0.0)
+        pr.line_spacing = 1.15
+        for part_txt, is_b, is_it in ((r_auth, True, False), (r_title, False, True), (r_venue, False, False)):
+            run = pr.add_run()
+            run.text = part_txt
+            run.font.name = FONT_NAME
+            run.font.size = Pt(8.3)
+            run.font.bold = is_b
+            run.font.italic = is_it
+            run.font.color.rgb = TEXT_MAIN if is_b else TEXT_MUTED
+
+    # ===== CHÂN TRANG ĐƠN VỊ CHỦ QUẢN & TÀI NGUYÊN MỞ (y = 21.26 -> 23.3858 in) =====
+    _add_rect(slide, 0.45, 21.26, 15.635, 0.035, HCMUS_BLUE)
+    _add_rect(slide, 0.0, 21.295, A2_WIDTH_IN, 1.9908, FOOTER_BG)
+    _add_rect(slide, 0.0, 23.2858, A2_WIDTH_IN, 0.10, HCMUS_BLUE)
+
+    # Cụm trái Footer: Logo ĐHQG-HCM | arXiv | Khối thông tin nguồn dữ liệu mở + thông tin học phần
+    _add_logo_fit(slide, logo_paths["vnu_hcm_logo.png"], x_center=1.48, y_center=21.84, max_w=2.00, max_h=0.68)
+    _add_rect(slide, 2.64, 21.52, 0.014, 0.64, BORDER)
+    _add_logo_fit(slide, logo_paths["arxiv_logo.png"], x_center=3.48, y_center=21.84, max_w=1.36, max_h=0.62)
+    _add_rect(slide, 4.30, 21.52, 0.014, 0.64, BORDER)
+
+    tb_src = slide.shapes.add_textbox(Inches(4.44), Inches(21.50), Inches(2.36), Inches(0.68))
+    _lock_tf(tb_src.text_frame, left=0.02, right=0.02, top=0.02, bottom=0.02, anchor=MSO_ANCHOR.MIDDLE)
+    ps0 = tb_src.text_frame.paragraphs[0]
+    ps0.text = "Dữ liệu mở & Công cụ"
+    ps0.font.name = FONT_NAME
+    ps0.font.size = Pt(9.0)
+    ps0.font.bold = True
+    ps0.font.color.rgb = HCMUS_BLUE
+    for s_line in ("25.000 bài báo arXiv (multi-version)", "Đồ thị trích dẫn Semantic Scholar"):
+        psl = tb_src.text_frame.add_paragraph()
+        psl.space_before = Pt(2.0)
+        psl.text = s_line
+        psl.font.name = FONT_NAME
+        psl.font.size = Pt(8.1)
+        psl.font.color.rgb = TEXT_MUTED
+
+    tb_ft = slide.shapes.add_textbox(Inches(0.48), Inches(22.32), Inches(6.28), Inches(0.86))
+    _lock_tf(tb_ft.text_frame, left=0.02, right=0.02, top=0.01, bottom=0.01, anchor=MSO_ANCHOR.TOP)
+    pf0 = tb_ft.text_frame.paragraphs[0]
+    pf0.text = "ĐƠN VỊ THỰC HIỆN VÀ QUY CÁCH POSTER"
+    pf0.font.name = FONT_NAME
+    pf0.font.size = Pt(9.3)
+    pf0.font.bold = True
+    pf0.font.color.rgb = HCMUS_BLUE
+
+    for ft_i, ft_line in enumerate([
+        "Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM · Khoa Công nghệ Thông tin",
+        "Đồ án Nhập môn Khoa học Dữ liệu (Chương trình Chuẩn) · 100% học máy cổ điển (không dùng LLM)",
+        "Kiểm chứng tự động: pytest (tests/) + SQLite DAG (0 lỗi) + Jupyter Book (--all -W) + 5 gói cá nhân HF",
+    ]):
+        pfi = tb_ft.text_frame.add_paragraph()
+        pfi.space_before = Pt(2.2 if ft_i == 0 else 1.5)
+        pfi.line_spacing = 1.15
+        pfi.text = ft_line
+        pfi.font.name = FONT_NAME
+        pfi.font.size = Pt(8.4)
+        pfi.font.color.rgb = TEXT_MUTED
+
+    # Cụm phải Footer: 3 thẻ tài nguyên mở kèm QR (#003F88) và logo nền tảng
+    card_w, card_h, card_gap = 2.94, 1.66, 0.15
+    cx0 = 6.96
+    cy0 = 21.46
+    for idx, (lbl_txt, url_lines, _, q_img, plat_logo_name) in enumerate(qr_specs):
+        cx_i = cx0 + idx * (card_w + card_gap)
+        _add_rect(slide, cx_i, cy0, card_w, card_h, WHITE, line=BORDER, line_pt=0.85)
+        slide.shapes.add_picture(str(q_img), Inches(cx_i + 0.12), Inches(cy0 + 0.31), width=Inches(1.04), height=Inches(1.04))
+
+        info_x = cx_i + 1.25
+        info_w = card_w - 1.35
+        _add_logo_fit(slide, logo_paths[plat_logo_name], x_center=info_x + 0.22, y_center=cy0 + 0.44, max_w=0.40, max_h=0.40)
+
+        tb_lbl = slide.shapes.add_textbox(Inches(info_x + 0.46), Inches(cy0 + 0.28), Inches(info_w - 0.46), Inches(0.32))
+        _lock_tf(tb_lbl.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.MIDDLE)
+        pl = tb_lbl.text_frame.paragraphs[0]
+        pl.text = lbl_txt
+        pl.font.name = FONT_NAME
+        pl.font.size = Pt(9.8)
+        pl.font.bold = True
+        pl.font.color.rgb = HCMUS_BLUE
+
+        tb_url = slide.shapes.add_textbox(Inches(info_x), Inches(cy0 + 0.74), Inches(info_w), Inches(0.76))
+        _lock_tf(tb_url.text_frame, left=0.02, right=0.02, top=0.0, bottom=0.0, anchor=MSO_ANCHOR.TOP)
+        for u_i, u_line in enumerate(url_lines):
+            pu = tb_url.text_frame.paragraphs[0] if u_i == 0 else tb_url.text_frame.add_paragraph()
+            pu.line_spacing = 1.15
+            pu.text = u_line
+            pu.font.name = FONT_MONO
+            pu.font.size = Pt(7.5)
+            pu.font.color.rgb = TEXT_MUTED
 
     output_pptx.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(output_pptx))
 
     check_prs = Presentation(str(output_pptx))
-    geom = _verify_geometry(check_prs, card_bounds, headers)
+    geom = _verify_geometry(check_prs, section_bounds, headers, logo_paths)
     return {
         "pptx_path": str(output_pptx),
         "slides": len(check_prs.slides),
@@ -1157,9 +1708,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--m2-summary", type=Path, default=Path("build/m2_workspace/team_25000/consolidation_summary.json"))
     ap.add_argument("--m3-workspace", type=Path, default=Path("build/m3_workspace"))
+    ap.add_argument("--book-summary", type=Path, default=Path("build/m2_book_staging/report_summary.json"))
+    ap.add_argument("--logos-dir", type=Path, default=Path("assets/logos"))
     ap.add_argument("--output", type=Path, default=Path("build/poster/arXiv_Harvester_Poster_A2.pptx"))
     args = ap.parse_args()
-    info = build_poster(m2_summary_path=args.m2_summary, m3_workspace=args.m3_workspace, output_pptx=args.output)
+    info = build_poster(
+        m2_summary_path=args.m2_summary,
+        m3_workspace=args.m3_workspace,
+        output_pptx=args.output,
+        logos_dir=args.logos_dir,
+        book_summary_path=args.book_summary,
+    )
     print(json.dumps(info, indent=2, ensure_ascii=False))
 
 

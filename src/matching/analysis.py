@@ -13,6 +13,7 @@ from typing import Any
 
 import lightgbm as lgb
 import numpy as np
+import pandas as pd
 import pyarrow.parquet as pq
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
@@ -38,7 +39,7 @@ from .labeling import (
     prepare_bib_entry,
     prepare_ref_candidate,
 )
-from .model import _group_sizes_from_sorted_queries, compute_ranking_metrics, rank_top5_from_scores
+from .model import _group_sizes_from_sorted_queries, bootstrap_mrr_ci, compute_ranking_metrics, rank_top5_from_scores
 
 
 def _collect_table_files(data_roots: list[Path], table_name: str) -> list[Path]:
@@ -377,6 +378,7 @@ def _train_eval_single_model(
     *,
     seed: int = 42,
     feat_indices: list[int] | None = None,
+    sample_weight_train: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Huấn luyện và dự đoán điểm xếp hạng cho một mô hình đơn lẻ (tùy chọn lọc cột đặc trưng)."""
     if feat_indices is not None:
@@ -394,8 +396,8 @@ def _train_eval_single_model(
     if model_name == "logistic_regression":
         scaler = StandardScaler()
         Xs = scaler.fit_transform(X_tr_use)
-        clf = LogisticRegression(max_iter=300, class_weight="balanced", C=1.0, random_state=seed)
-        clf.fit(Xs, y_tr)
+        clf = LogisticRegression(max_iter=1000, class_weight="balanced", C=1.0, random_state=seed)
+        clf.fit(Xs, y_tr, sample_weight=sample_weight_train)
         scores = clf.predict_proba(scaler.transform(X_ev_use))[:, 1].astype(np.float32)
         return scores, None
 
@@ -409,7 +411,7 @@ def _train_eval_single_model(
             n_jobs=2,
             random_state=seed,
         )
-        rf.fit(X_tr_use, y_tr)
+        rf.fit(X_tr_use, y_tr, sample_weight=sample_weight_train)
         scores = rf.predict_proba(X_ev_use)[:, 1].astype(np.float32)
         return scores, np.asarray(rf.feature_importances_, dtype=float)
 
@@ -417,6 +419,7 @@ def _train_eval_single_model(
         tr_order = np.argsort(g_tr, kind="mergesort")
         X_tr_s = X_tr_use[tr_order]
         y_tr_s = y_tr[tr_order]
+        w_tr_s = sample_weight_train[tr_order] if sample_weight_train is not None else None
         g_sizes = _group_sizes_from_sorted_queries(g_tr[tr_order])
 
         ranker = lgb.LGBMRanker(
@@ -427,13 +430,19 @@ def _train_eval_single_model(
             num_leaves=31,
             min_child_samples=15,
             subsample=0.85,
-            colsample_bytree=0.85,
+            subsample_freq=1,
+            colsample_bytree=0.70,
+            colsample_bynode=0.50,
+            reg_lambda=5.0,
             importance_type="gain",
             random_state=seed,
             n_jobs=2,
             verbose=-1,
         )
-        ranker.fit(X_tr_s, y_tr_s, group=g_sizes)
+        fit_kwargs: dict[str, Any] = {"group": g_sizes}
+        if w_tr_s is not None:
+            fit_kwargs["sample_weight"] = w_tr_s
+        ranker.fit(X_tr_s, y_tr_s, **fit_kwargs)
         scores = ranker.predict(X_ev_use).astype(np.float32)
         return scores, np.asarray(ranker.feature_importances_, dtype=float)
 
@@ -488,6 +497,15 @@ def run_stress_test_and_manual_cv(
         te_mask = part_codes == PARTITION_TO_CODE["test"]
         X_tr, y_tr, g_tr = X[tr_mask], y[tr_mask], groups[tr_mask]
 
+        is_manual_q = np.array([m[2] == "manual" for m in query_meta], dtype=bool)
+        has_m = bool(np.any(is_manual_q[g_tr])) if len(g_tr) else False
+        has_a = bool(np.any(~is_manual_q[g_tr])) if len(g_tr) else False
+        w_tr = (
+            np.where(is_manual_q[g_tr], 10.0, 1.0).astype(np.float32)
+            if (has_m and has_a)
+            else None
+        )
+
         # Chỉ chấm trên Test queries để nhanh và gọn
         te_groups = groups[te_mask]
         te_cands = [cand_ref_ids[i] for i in np.flatnonzero(te_mask)]
@@ -496,12 +514,18 @@ def run_stress_test_and_manual_cv(
 
         mod_res: dict[str, Any] = {}
         for mname in models_order:
-            scores_te, imp = _train_eval_single_model(mname, X_tr, y_tr, g_tr, X_te, seed=seed)
+            scores_te, imp = _train_eval_single_model(mname, X_tr, y_tr, g_tr, X_te, seed=seed, sample_weight_train=w_tr)
             df_te = rank_top5_from_scores(query_meta, te_groups, te_cands, scores_te, te_empty)
+            tm = compute_ranking_metrics(df_te)
+            tm["mrr_at_5_ci95"] = bootstrap_mrr_ci(df_te, seed=seed)
+            tmm = compute_ranking_metrics(df_te[df_te["label_source"] == "manual"])
+            tmm["mrr_at_5_ci95"] = bootstrap_mrr_ci(df_te[df_te["label_source"] == "manual"], seed=seed)
+            tma = compute_ranking_metrics(df_te[df_te["label_source"] == "auto"])
+            tma["mrr_at_5_ci95"] = bootstrap_mrr_ci(df_te[df_te["label_source"] == "auto"], seed=seed)
             mod_res[mname] = {
-                "test": compute_ranking_metrics(df_te),
-                "test_manual": compute_ranking_metrics(df_te[df_te["label_source"] == "manual"]),
-                "test_auto": compute_ranking_metrics(df_te[df_te["label_source"] == "auto"]),
+                "test": tm,
+                "test_manual": tmm,
+                "test_auto": tma,
             }
             if mode == "S3_missing_title_rescue" and mname == "lightgbm_ranker" and imp is not None:
                 tot = float(imp.sum()) or 1.0
@@ -520,9 +544,11 @@ def run_stress_test_and_manual_cv(
             if abl_name == "A3_full_with_m2_hierarchy":
                 abl_res[abl_name] = {"n_features": len(cols), "test": mod_res["lightgbm_ranker"]["test"]}
                 continue
-            sc_abl, _ = _train_eval_single_model("lightgbm_ranker", X_tr, y_tr, g_tr, X_te, seed=seed, feat_indices=cols)
+            sc_abl, _ = _train_eval_single_model("lightgbm_ranker", X_tr, y_tr, g_tr, X_te, seed=seed, feat_indices=cols, sample_weight_train=w_tr)
             df_abl = rank_top5_from_scores(query_meta, te_groups, te_cands, sc_abl, te_empty)
-            abl_res[abl_name] = {"n_features": len(cols), "test": compute_ranking_metrics(df_abl)}
+            am = compute_ranking_metrics(df_abl)
+            am["mrr_at_5_ci95"] = bootstrap_mrr_ci(df_abl, seed=seed)
+            abl_res[abl_name] = {"n_features": len(cols), "test": am}
 
         scenario_results[mode] = {
             "models": mod_res,
@@ -568,8 +594,10 @@ def run_stress_test_and_manual_cv(
         cands_m = fb_m["cand_ref_ids"]
         paper_per_pair = np.array([qmeta_m[int(q)][0] for q in gm])
 
-        fold_metrics_by_model: dict[str, list[dict[str, float]]] = {m: [] for m in models_order}
-        fold_metrics_by_abl: dict[str, list[dict[str, float]]] = {a: [] for a in ablation_defs}
+        fold_metrics_by_model: dict[str, list[dict[str, Any]]] = {m: [] for m in models_order}
+        fold_dfs_by_model: dict[str, list[pd.DataFrame]] = {m: [] for m in models_order}
+        fold_metrics_by_abl: dict[str, list[dict[str, Any]]] = {a: [] for a in ablation_defs}
+        fold_dfs_by_abl: dict[str, list[pd.DataFrame]] = {a: [] for a in ablation_defs}
 
         for fold_idx in range(5):
             val_papers = {pids[fold_idx] for pids in manual_by_member.values() if fold_idx < len(pids)}
@@ -582,30 +610,37 @@ def run_stress_test_and_manual_cv(
                 sc_ev, _ = _train_eval_single_model(mname, Xm[tr_mask], ym[tr_mask], gm[tr_mask], Xm[ev_mask], seed=seed + fold_idx)
                 df_ev = rank_top5_from_scores(qmeta_m, ev_groups, ev_cands, sc_ev, [])
                 fold_metrics_by_model[mname].append(compute_ranking_metrics(df_ev))
+                fold_dfs_by_model[mname].append(df_ev)
 
             for abl_name, cols in ablation_defs.items():
                 if abl_name == "A3_full_with_m2_hierarchy":
                     fold_metrics_by_abl[abl_name].append(fold_metrics_by_model["lightgbm_ranker"][-1])
+                    fold_dfs_by_abl[abl_name].append(fold_dfs_by_model["lightgbm_ranker"][-1])
                     continue
                 sc_a, _ = _train_eval_single_model("lightgbm_ranker", Xm[tr_mask], ym[tr_mask], gm[tr_mask], Xm[ev_mask], seed=seed + fold_idx, feat_indices=cols)
                 df_a = rank_top5_from_scores(qmeta_m, ev_groups, ev_cands, sc_a, [])
                 fold_metrics_by_abl[abl_name].append(compute_ranking_metrics(df_a))
+                fold_dfs_by_abl[abl_name].append(df_a)
 
-        def _agg(folds: list[dict[str, float]]) -> dict[str, float]:
-            """Tổng hợp trung bình và độ lệch chuẩn các chỉ số đánh giá qua các fold CV."""
+        def _agg(folds: list[dict[str, Any]], dfs: list[pd.DataFrame]) -> dict[str, Any]:
+            """Tổng hợp trung bình, độ lệch chuẩn qua các fold CV và khoảng tin cậy bootstrap 95% trên toàn bộ out-of-fold."""
+            df_all = pd.concat(dfs, ignore_index=True) if dfs else pd.DataFrame()
             return {
                 "mrr_at_5_mean": round(float(np.mean([f["mrr_at_5"] for f in folds])), 4),
                 "mrr_at_5_std": round(float(np.std([f["mrr_at_5"] for f in folds])), 4),
-                "mrr_pos_mean": round(float(np.mean([f["mrr_at_5_positive_only"] for f in folds])), 4),
+                "mrr_at_5_all_rows_mean": round(float(np.mean([f["mrr_at_5_all_rows"] for f in folds])), 4),
+                "mrr_at_5_all_rows_std": round(float(np.std([f["mrr_at_5_all_rows"] for f in folds])), 4),
                 "recall_at_1_mean": round(float(np.mean([f["recall_at_1"] for f in folds])), 4),
                 "recall_at_5_mean": round(float(np.mean([f["recall_at_5"] for f in folds])), 4),
+                "mrr_at_5_ci95": bootstrap_mrr_ci(df_all, seed=seed),
             }
 
         cv_results[cv_mode] = {
             "n_manual_papers": sum(len(v) for v in manual_by_member.values()),
             "n_manual_entries": len(manual_entries),
-            "models": {m: _agg(v) for m, v in fold_metrics_by_model.items()},
-            "ablation": {a: _agg(v) for a, v in fold_metrics_by_abl.items()},
+            "n_manual_positive_entries": sum(1 for e in manual_entries if e.groundtruth_arxiv_id),
+            "models": {m: _agg(fold_metrics_by_model[m], fold_dfs_by_model[m]) for m in models_order},
+            "ablation": {a: _agg(fold_metrics_by_abl[a], fold_dfs_by_abl[a]) for a in ablation_defs},
         }
         print(
             f"[m3_cv5]      {cv_mode:24s} | "
@@ -636,7 +671,7 @@ def run_full_feature_eda(
 ) -> dict[str, Any]:
     """Chạy toàn bộ phân tích định lượng đặc trưng, độ trễ năm, ROC-AUC 25 đặc trưng, stress-test và 5-fold CV."""
     t0 = time.perf_counter()
-    # Nạp tập đại diện (toàn bộ 35 bài Manual + Valid/Test + max_train_papers bài Train phân tầng) kèm đầy đủ M2 Hierarchy
+    # Nạp tập đại diện (toàn bộ 25 bài Manual + Valid/Test + max_train_papers bài Train phân tầng) kèm đầy đủ M2 Hierarchy
     labeled_entries, bib_by_paper, refs_by_paper, hierarchy_context = load_labeled_corpus_from_hf_dirs(
         data_roots,
         manual_labels_path,
@@ -665,13 +700,24 @@ def run_full_feature_eda(
 
     # Tính LightGBM Gain importance trên tập clean đầy đủ (120 cây không early-stop ở cây 1)
     tr_mask = fb_clean["part_codes"] == PARTITION_TO_CODE["train"]
+    g_tr_clean = fb_clean["groups"][tr_mask]
+    qmeta_clean = fb_clean["query_meta"]
+    is_manual_clean = np.array([m[2] == "manual" for m in qmeta_clean], dtype=bool)
+    has_m_c = bool(np.any(is_manual_clean[g_tr_clean])) if len(g_tr_clean) else False
+    has_a_c = bool(np.any(~is_manual_clean[g_tr_clean])) if len(g_tr_clean) else False
+    w_tr_clean = (
+        np.where(is_manual_clean[g_tr_clean], 10.0, 1.0).astype(np.float32)
+        if (has_m_c and has_a_c)
+        else None
+    )
     _, lgb_gain_clean = _train_eval_single_model(
         "lightgbm_ranker",
         fb_clean["X"][tr_mask],
         fb_clean["y"][tr_mask],
-        fb_clean["groups"][tr_mask],
+        g_tr_clean,
         fb_clean["X"][:10],
         seed=seed,
+        sample_weight_train=w_tr_clean,
     )
     clean_gain_rows: list[dict[str, Any]] = []
     if lgb_gain_clean is not None:

@@ -25,7 +25,7 @@ BASE_METADATA_FEATURES: tuple[str, ...] = (
     "title_rapidfuzz_ratio",
     "title_tfidf_cosine",
     "title_len_ratio",
-    # Nhóm 2: Khớp tác giả (5 đặc trưng)
+    # Nhóm 2: Khớp tác giả (5 đặc trưng: khớp họ đầu, Jaccard họ, Recall họ, tỷ lệ trùng cặp họ+tên đầu, chênh số lượng)
     "first_author_surname_match",
     "author_surname_jaccard",
     "author_surname_recall",
@@ -98,10 +98,20 @@ def load_m2_citation_context(
 
     headings_by_paper: dict[str, dict[str, str]] = defaultdict(dict)
     citing_elements: dict[str, list[tuple[str, list[str], str]]] = defaultdict(list)
+    target_list = sorted(target_papers)
 
     for ep in elem_paths:
-        pf = pq.ParquetFile(ep)
-        for batch in pf.iter_batches(batch_size=8192, columns=["element_id", "arxiv_id", "kind", "content"]):
+        tbl = None
+        try:
+            tbl = pq.read_table(
+                ep,
+                filters=[("arxiv_id", "in", target_list)],
+                columns=["element_id", "arxiv_id", "kind", "content"],
+            )
+            batches = tbl.to_batches(max_chunksize=8192)
+        except Exception:
+            batches = pq.ParquetFile(ep).iter_batches(batch_size=8192, columns=["element_id", "arxiv_id", "kind", "content"])
+        for batch in batches:
             col_id = batch.column("element_id").to_pylist()
             col_paper = batch.column("arxiv_id").to_pylist()
             col_kind = batch.column("kind").to_pylist()
@@ -117,17 +127,28 @@ def load_m2_citation_context(
                     if keys:
                         clean_ctx = strip_latex(content)[:280]
                         citing_elements[pid].append((eid, keys, clean_ctx))
+        del tbl
 
     parent_map_by_paper: dict[str, dict[str, str]] = defaultdict(dict)
     for hp in hier_paths:
-        pf = pq.ParquetFile(hp)
-        for batch in pf.iter_batches(batch_size=16384, columns=["arxiv_id", "element_id", "parent_id"]):
+        tbl = None
+        try:
+            tbl = pq.read_table(
+                hp,
+                filters=[("arxiv_id", "in", target_list)],
+                columns=["arxiv_id", "element_id", "parent_id"],
+            )
+            batches = tbl.to_batches(max_chunksize=16384)
+        except Exception:
+            batches = pq.ParquetFile(hp).iter_batches(batch_size=16384, columns=["arxiv_id", "element_id", "parent_id"])
+        for batch in batches:
             col_paper = batch.column("arxiv_id").to_pylist()
             col_child = batch.column("element_id").to_pylist()
             col_parent = batch.column("parent_id").to_pylist()
             for pid, cid, par_id in zip(col_paper, col_child, col_parent):
                 if pid in target_papers and cid not in parent_map_by_paper[pid]:
                     parent_map_by_paper[pid][cid] = par_id
+        del tbl
 
     context_map: dict[tuple[str, str], dict[str, Any]] = {}
     for pid, items in citing_elements.items():

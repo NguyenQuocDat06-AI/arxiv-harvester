@@ -4,6 +4,7 @@ YEU_CAU.md
 .local/
 
 .venv/
+.venv*/
 venv/
 __pycache__/
 *.py[cod]
@@ -15,7 +16,7 @@ __pycache__/
 _build/
 build/
 dist/
-/tests/
+/assets/
 
 # Giữ cấu trúc thư mục, không đưa dữ liệu thô lên Git.
 data/raw/*

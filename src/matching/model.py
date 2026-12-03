@@ -114,9 +114,9 @@ def rank_top5_from_scores(
 def compute_ranking_metrics(df_preds: pd.DataFrame) -> dict[str, float | int]:
     """Tính MRR@5, Recall@1 và Recall@5 từ bảng dự đoán `df_preds`.
 
-    `mrr_at_5` chia tổng reciprocal rank cho toàn bộ số dòng |Q| trong `df_preds` (gán 0 cho
-    các mục có `groundtruth_arxiv_id` rỗng/null), còn `mrr_at_5_positive_only` tính MRR@5 chỉ
-    trên các cặp đã khớp có `groundtruth_arxiv_id` hợp lệ (theo Milestone 3 QA #4).
+    `mrr_at_5` là chỉ số chính tính trên các mục có `groundtruth_arxiv_id` hợp lệ (`|Q|`,
+    theo Q&A Milestone 3 STT 4), còn `mrr_at_5_all_rows` chia cho toàn bộ số dòng của
+    `df_preds` (coi các mục mang nhãn `null` nhận điểm 0).
     """
     n = len(df_preds)
     if n == 0:
@@ -124,7 +124,7 @@ def compute_ranking_metrics(df_preds: pd.DataFrame) -> dict[str, float | int]:
             "n_entries": 0,
             "n_positive_entries": 0,
             "mrr_at_5": 0.0,
-            "mrr_at_5_positive_only": 0.0,
+            "mrr_at_5_all_rows": 0.0,
             "recall_at_1": 0.0,
             "recall_at_5": 0.0,
         }
@@ -150,22 +150,80 @@ def compute_ranking_metrics(df_preds: pd.DataFrame) -> dict[str, float | int]:
     return {
         "n_entries": int(n),
         "n_positive_entries": int(n_pos),
-        "mrr_at_5": round(rr_sum / n, 6),
-        "mrr_at_5_positive_only": round(rr_sum / n_pos, 6) if n_pos > 0 else 0.0,
+        "mrr_at_5": round(rr_sum / n_pos, 6) if n_pos > 0 else 0.0,
+        "mrr_at_5_all_rows": round(rr_sum / n, 6),
         "recall_at_1": round(r1 / n_pos, 6) if n_pos > 0 else 0.0,
         "recall_at_5": round(r5 / n_pos, 6) if n_pos > 0 else 0.0,
     }
 
 
-def _evaluate_split_breakdown(df_preds: pd.DataFrame) -> dict[str, dict[str, float | int]]:
+def bootstrap_mrr_ci(
+    df_preds: pd.DataFrame,
+    *,
+    n_boot: int = 2000,
+    seed: int = 42,
+    positive_only: bool = True,
+) -> dict[str, float | int]:
+    """Tính khoảng tin cậy 95% theo phương pháp bootstrap cụm bài báo (`arxiv_id`)."""
+    if df_preds.empty:
+        return {"mean": 0.0, "ci95_low": 0.0, "ci95_high": 0.0, "std": 0.0, "n_clusters": 0, "n_boot": int(n_boot)}
+
+    by_paper: dict[str, list[float]] = {}
+    for row in df_preds.itertuples(index=False):
+        gt = row.groundtruth_arxiv_id
+        has_gt = gt is not None and not pd.isna(gt) and bool(str(gt))
+        if positive_only and not has_gt:
+            continue
+        rr = 0.0
+        if has_gt:
+            for rank_idx, cid in enumerate((row.cand_1, row.cand_2, row.cand_3, row.cand_4, row.cand_5), start=1):
+                if cid == gt:
+                    rr = 1.0 / rank_idx
+                    break
+        by_paper.setdefault(str(row.arxiv_id), []).append(rr)
+
+    if not by_paper:
+        return {"mean": 0.0, "ci95_low": 0.0, "ci95_high": 0.0, "std": 0.0, "n_clusters": 0, "n_boot": int(n_boot)}
+
+    groups = [np.asarray(vals, dtype=np.float64) for vals in by_paper.values()]
+    point_mean = float(np.mean(np.concatenate(groups)))
+    k = len(groups)
+    if k < 2:
+        val = round(point_mean, 6)
+        return {"mean": val, "ci95_low": val, "ci95_high": val, "std": 0.0, "n_clusters": k, "n_boot": int(n_boot)}
+
+    rng = np.random.default_rng(seed)
+    boot_means = np.empty(n_boot, dtype=np.float64)
+    group_sums = np.array([g.sum() for g in groups], dtype=np.float64)
+    group_lens = np.array([len(g) for g in groups], dtype=np.float64)
+    for b in range(n_boot):
+        idx = rng.integers(0, k, size=k)
+        boot_means[b] = group_sums[idx].sum() / group_lens[idx].sum()
+
+    return {
+        "mean": round(point_mean, 6),
+        "ci95_low": round(float(np.percentile(boot_means, 2.5)), 6),
+        "ci95_high": round(float(np.percentile(boot_means, 97.5)), 6),
+        "std": round(float(np.std(boot_means)), 6),
+        "n_clusters": k,
+        "n_boot": int(n_boot),
+    }
+
+
+def _evaluate_split_breakdown(df_preds: pd.DataFrame, *, seed: int = 42) -> dict[str, dict[str, Any]]:
     """Tính các chỉ số xếp hạng chi tiết theo từng tập train/valid/test và nguồn nhãn manual/auto."""
-    out: dict[str, dict[str, float | int]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for part in ("train", "valid", "test"):
         sub = df_preds[df_preds["partition"] == part]
-        out[part] = compute_ranking_metrics(sub)
+        m = compute_ranking_metrics(sub)
+        if part in {"valid", "test"}:
+            m["mrr_at_5_ci95"] = bootstrap_mrr_ci(sub, seed=seed)
+        out[part] = m
     test_sub = df_preds[df_preds["partition"] == "test"]
     out["test_manual"] = compute_ranking_metrics(test_sub[test_sub["label_source"] == "manual"])
+    out["test_manual"]["mrr_at_5_ci95"] = bootstrap_mrr_ci(test_sub[test_sub["label_source"] == "manual"], seed=seed)
     out["test_auto"] = compute_ranking_metrics(test_sub[test_sub["label_source"] == "auto"])
+    out["test_auto"]["mrr_at_5_ci95"] = bootstrap_mrr_ci(test_sub[test_sub["label_source"] == "auto"], seed=seed)
     valid_sub = df_preds[df_preds["partition"] == "valid"]
     out["valid_manual"] = compute_ranking_metrics(valid_sub[valid_sub["label_source"] == "manual"])
     out["valid_auto"] = compute_ranking_metrics(valid_sub[valid_sub["label_source"] == "auto"])
@@ -198,6 +256,7 @@ def _fit_and_score_model(
     X_valid: np.ndarray | None = None,
     y_valid: np.ndarray | None = None,
     groups_valid: np.ndarray | None = None,
+    sample_weight_train: np.ndarray | None = None,
     seed: int = 42,
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Huấn luyện 1 mô hình và trả về (scores, feature_importances_or_None) để giải phóng model ngay."""
@@ -208,8 +267,8 @@ def _fit_and_score_model(
     if model_name == "logistic_regression":
         scaler = StandardScaler()
         Xs = scaler.fit_transform(X_train)
-        clf = LogisticRegression(max_iter=300, class_weight="balanced", C=1.0, random_state=seed)
-        clf.fit(Xs, y_train)
+        clf = LogisticRegression(max_iter=1000, class_weight="balanced", C=1.0, random_state=seed)
+        clf.fit(Xs, y_train, sample_weight=sample_weight_train)
         del Xs
         gc.collect()
         scores = _predict_in_chunks(lambda chunk: clf.predict_proba(scaler.transform(chunk))[:, 1], X_eval)
@@ -225,7 +284,7 @@ def _fit_and_score_model(
             n_jobs=1,
             random_state=seed,
         )
-        rf.fit(X_train, y_train)
+        rf.fit(X_train, y_train, sample_weight=sample_weight_train)
         scores = _predict_in_chunks(lambda chunk: rf.predict_proba(chunk)[:, 1], X_eval)
         imp = np.asarray(rf.feature_importances_, dtype=float)
         del rf
@@ -238,33 +297,34 @@ def _fit_and_score_model(
             tr_order = np.argsort(groups_train, kind="mergesort")
             X_tr_sorted = X_train[tr_order]
             y_tr_sorted = y_train[tr_order]
+            w_tr_sorted = sample_weight_train[tr_order] if sample_weight_train is not None else None
             g_tr_sizes = _group_sizes_from_sorted_queries(groups_train[tr_order])
         else:
             X_tr_sorted = X_train
             y_tr_sorted = y_train
+            w_tr_sorted = sample_weight_train
             g_tr_sizes = _group_sizes_from_sorted_queries(groups_train)
 
         ranker = lgb.LGBMRanker(
             objective="lambdarank",
             metric="ndcg",
-            n_estimators=220,
+            n_estimators=180,
             learning_rate=0.05,
             num_leaves=31,
-            min_child_samples=20,
+            min_child_samples=15,
             subsample=0.85,
-            colsample_bytree=0.85,
+            subsample_freq=1,
+            colsample_bytree=0.70,
+            colsample_bynode=0.50,
+            reg_lambda=5.0,
             importance_type="gain",
             random_state=seed,
             n_jobs=2,
             verbose=-1,
         )
         fit_kwargs: dict[str, Any] = {"group": g_tr_sizes}
-        if X_valid is not None and y_valid is not None and groups_valid is not None and len(X_valid) > 0:
-            va_order = np.argsort(groups_valid, kind="mergesort")
-            fit_kwargs["eval_set"] = [(X_valid[va_order], y_valid[va_order])]
-            fit_kwargs["eval_group"] = [_group_sizes_from_sorted_queries(groups_valid[va_order])]
-            fit_kwargs["eval_at"] = [1, 5]
-            fit_kwargs["callbacks"] = [lgb.early_stopping(stopping_rounds=25, verbose=False)]
+        if w_tr_sorted is not None:
+            fit_kwargs["sample_weight"] = w_tr_sorted
 
         ranker.fit(X_tr_sorted, y_tr_sorted, **fit_kwargs)
         scores = _predict_in_chunks(ranker.predict, X_eval)
@@ -299,6 +359,16 @@ def run_matching_models(
     X_tr, y_tr, g_tr = X[tr_mask], y[tr_mask], groups[tr_mask]
     X_va, y_va, g_va = X[va_mask], y[va_mask], groups[va_mask]
 
+    # Cân bằng trọng số nhãn vàng (Manual=10.0) và nhãn bạc (Auto=1.0) khi tập Train chứa cả hai nguồn
+    is_manual_query = np.array([meta[2] == "manual" for meta in query_meta], dtype=bool)
+    has_manual_tr = bool(np.any(is_manual_query[g_tr])) if len(g_tr) else False
+    has_auto_tr = bool(np.any(~is_manual_query[g_tr])) if len(g_tr) else False
+    sample_weight_tr = (
+        np.where(is_manual_query[g_tr], 10.0, 1.0).astype(np.float32)
+        if (has_manual_tr and has_auto_tr)
+        else None
+    )
+
     model_names = [
         "heuristic_baseline",
         "logistic_regression",
@@ -312,7 +382,7 @@ def run_matching_models(
     best_preds_df: pd.DataFrame | None = None
     lgb_importance: np.ndarray | None = None
 
-    # Hậu xử lý phá hòa (post-processing tie-breaker) tận dụng ngữ cảnh câu trích dẫn M2 & citation_key
+    # Hậu xử lý phá hòa (post-processing tie-breaker) chỉ áp dụng cho mô hình có dùng ngữ cảnh M2 + citation_key
     tie_breakers = (X[:, 23] + 0.5 * X[:, 24] + 0.25 * X[:, 16]).astype(np.float32)
 
     for name in model_names:
@@ -326,16 +396,19 @@ def run_matching_models(
             X_valid=X_va,
             y_valid=y_va,
             groups_valid=g_va,
+            sample_weight_train=sample_weight_tr,
             seed=seed,
         )
-        preds_df = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores, empty_pool_entries, tie_breakers=tie_breakers)
-        metrics = _evaluate_split_breakdown(preds_df)
+        tb_arg = None if name == "heuristic_baseline" else tie_breakers
+        preds_df = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores, empty_pool_entries, tie_breakers=tb_arg)
+        metrics = _evaluate_split_breakdown(preds_df, seed=seed)
         model_results[name] = metrics
         if name == "lightgbm_ranker" and imp is not None:
             lgb_importance = imp
         print(
-            f"[m3_model] {name}: valid_MRR@5={metrics['valid']['mrr_at_5']:.4f} "
-            f"test_MRR@5={metrics['test']['mrr_at_5']:.4f} "
+            f"[m3_model] {name}: valid_MRR@5(|Q|)={metrics['valid']['mrr_at_5']:.4f} "
+            f"test_MRR@5(|Q|)={metrics['test']['mrr_at_5']:.4f} "
+            f"(all_rows={metrics['test']['mrr_at_5_all_rows']:.4f}) "
             f"test_R@1={metrics['test']['recall_at_1']:.4f} "
             f"({time.perf_counter() - t0:.1f}s, rss={_rss_mb():.0f} MiB)",
             flush=True,
@@ -403,16 +476,17 @@ def run_matching_models(
             X_valid=X_va[:, cols],
             y_valid=y_va,
             groups_valid=g_va,
+            sample_weight_train=sample_weight_tr,
             seed=seed,
         )
-        df_abl = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores_abl, empty_pool_entries, tie_breakers=tie_breakers)
+        df_abl = rank_top5_from_scores(query_meta, groups, cand_ref_ids, scores_abl, empty_pool_entries, tie_breakers=None)
         ablation_results[abl_name] = {
             "n_features": len(cols),
-            "metrics": _evaluate_split_breakdown(df_abl),
+            "metrics": _evaluate_split_breakdown(df_abl, seed=seed),
         }
         print(
             f"[m3_ablation] {abl_name} ({len(cols)} feats): "
-            f"test_MRR@5={ablation_results[abl_name]['metrics']['test']['mrr_at_5']:.4f} "
+            f"test_MRR@5(|Q|)={ablation_results[abl_name]['metrics']['test']['mrr_at_5']:.4f} "
             f"(rss={_rss_mb():.0f} MiB)",
             flush=True,
         )

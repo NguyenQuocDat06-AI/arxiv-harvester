@@ -100,9 +100,11 @@ def _preselect_working_papers(
     max_train_auto: int | None,
     per_member_manual: int = 5,
     min_manual_q: int = 20,
+    manual_paper_ids: set[str] | None = None,
 ) -> set[str]:
     """Lọc trước tập ứng viên gọn (~3.200 bài) để chỉ nạp BibEntry/RefCandidate cần thiết vào RAM."""
-    rng = random.Random(seed)
+    rng_manual = random.Random(seed)
+    rng_auto = random.Random(seed + 1000)
     pubs_by_member: dict[str, list[str]] = defaultdict(list)
     for pid in sorted(set(paper_ids)):
         pubs_by_member[assign_member_id(pid)].append(pid)
@@ -110,15 +112,18 @@ def _preselect_working_papers(
     k_members = len(pubs_by_member)
     selected: set[str] = set()
 
-    # 1. Chọn sẵn ứng viên rộng rãi cho tập manual mỗi thành viên (tối đa 40 bài/thành viên để chấm lọc)
-    for mid, pids in sorted(pubs_by_member.items()):
-        manual_cands = [p for p in pids if bib_counts.get(p, 0) >= min_manual_q and ref_counts.get(p, 0) >= min_manual_q]
-        if len(manual_cands) < per_member_manual:
-            manual_cands = [p for p in pids if bib_counts.get(p, 0) >= min_manual_q and ref_counts.get(p, 0) >= 5]
-        rng.shuffle(manual_cands)
-        selected.update(manual_cands[: max(per_member_manual * 8, 40)])
+    # 1. Nạp tập manual cố định nếu có; nếu chạy mới thì chọn ngẫu nhiên đồng đều từ các bài đủ ngưỡng
+    if manual_paper_ids:
+        selected.update(manual_paper_ids)
+    else:
+        for mid, pids in sorted(pubs_by_member.items()):
+            manual_cands = [p for p in pids if bib_counts.get(p, 0) >= min_manual_q and ref_counts.get(p, 0) >= min_manual_q]
+            if len(manual_cands) < per_member_manual:
+                manual_cands = [p for p in pids if bib_counts.get(p, 0) >= min_manual_q and ref_counts.get(p, 0) >= 5]
+            rng_manual.shuffle(manual_cands)
+            selected.update(manual_cands[: max(per_member_manual * 8, 40)])
 
-    # 2. Chọn sẵn tập tự động đủ lớn (>= auto_fraction của phần còn lại + đệm 5%)
+    # 2. Chọn sẵn tập tự động đủ lớn (>= auto_fraction của phần còn lại + đệm 5%) bằng luồng rng_auto riêng
     remaining = max(0, len(paper_ids) - per_member_manual * k_members)
     target_auto = max(2 * k_members, math.ceil(max(0.10, auto_fraction) * remaining))
     if max_train_auto is not None:
@@ -128,7 +133,7 @@ def _preselect_working_papers(
     eligible_by_member: dict[str, list[str]] = {}
     for mid, pids in sorted(pubs_by_member.items()):
         cands = [p for p in pids if p not in selected and bib_counts.get(p, 0) >= 1 and ref_counts.get(p, 0) >= 1]
-        rng.shuffle(cands)
+        rng_auto.shuffle(cands)
         eligible_by_member[mid] = cands
 
     added = 0
@@ -184,6 +189,12 @@ def run_pipeline(
     )
 
     # 2. Chỉ nạp BibEntry & RefCandidate cho tập ứng viên cần thiết (~3.200 bài thay vì toàn bộ 25.000 bài)
+    manual_paper_ids: set[str] = set()
+    if manual_labels_path is not None and Path(manual_labels_path).is_file():
+        for line in Path(manual_labels_path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                manual_paper_ids.add(str(json.loads(line)["arxiv_id"]))
+
     working_papers = _preselect_working_papers(
         paper_ids,
         bib_counts,
@@ -191,11 +202,9 @@ def run_pipeline(
         auto_fraction=auto_fraction,
         seed=seed,
         max_train_auto=max_train_auto,
+        manual_paper_ids=manual_paper_ids or None,
     )
-    if manual_labels_path is not None and Path(manual_labels_path).is_file():
-        for line in Path(manual_labels_path).read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                working_papers.add(str(json.loads(line)["arxiv_id"]))
+    working_papers.update(manual_paper_ids)
 
     refs_by_paper = _load_refs_for_papers(Path(references_path), working_papers)
     bib_by_paper = _load_bibtex_for_papers(parsed_root / "bibtex", working_papers)
@@ -222,18 +231,24 @@ def run_pipeline(
         flush=True,
     )
 
-    manual_truth_map = {
-        (e.arxiv_id, e.citation_key): (e.groundtruth_arxiv_id, e.match_reason, e.confidence)
-        for e in labeled_entries
-        if e.label_source == "manual"
-    }
-    write_manual_labels_jsonl(
-        out_root / "manual_labels.jsonl",
-        label_summary["manual_paper_ids"],
-        bib_by_paper,
-        refs_by_paper,
-        manual_truth_map,
-    )
+    manual_snapshot = out_root / "manual_labels.jsonl"
+    if manual_labels_path is not None and Path(manual_labels_path).is_file():
+        src_manual = Path(manual_labels_path)
+        if src_manual.resolve() != manual_snapshot.resolve():
+            manual_snapshot.write_text(src_manual.read_text(encoding="utf-8"), encoding="utf-8")
+    else:
+        manual_truth_map = {
+            (e.arxiv_id, e.citation_key): (e.groundtruth_arxiv_id, e.match_reason, e.confidence)
+            for e in labeled_entries
+            if e.label_source == "manual"
+        }
+        write_manual_labels_jsonl(
+            manual_snapshot,
+            label_summary["manual_paper_ids"],
+            bib_by_paper,
+            refs_by_paper,
+            manual_truth_map,
+        )
 
     # Cắt bỏ các bài không trúng chọn khỏi RAM trước khi tải M2 hierarchy
     target_papers = set(label_summary["paper_partition"].keys())
@@ -287,6 +302,11 @@ def run_pipeline(
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "elapsed_sec": elapsed_sec,
         "seed": seed,
+        "manual_labels_source": (
+            str(manual_labels_path)
+            if (manual_labels_path is not None and Path(manual_labels_path).is_file())
+            else "generated_fallback"
+        ),
         "labeling": {k: v for k, v in label_summary.items() if k not in {"paper_partition", "manual_paper_ids"}},
         "manual_paper_ids": label_summary["manual_paper_ids"],
         "candidate_pairs_total": n_pairs,
@@ -341,7 +361,8 @@ def main(argv: list[str] | None = None) -> None:
     best = summary["best_model"]
     test_m = summary["models"][best]["test"]
     print(
-        f"[arxiv-matcher] DONE best_model={best} test_MRR@5={test_m['mrr_at_5']:.4f} "
+        f"[arxiv-matcher] DONE best_model={best} test_MRR@5(|Q|)={test_m['mrr_at_5']:.4f} "
+        f"test_MRR@5(all_rows)={test_m['mrr_at_5_all_rows']:.4f} "
         f"test_R@1={test_m['recall_at_1']:.4f} predictions_rows={summary['predictions_rows']}",
         flush=True,
     )

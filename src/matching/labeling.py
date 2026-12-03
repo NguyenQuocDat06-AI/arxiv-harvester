@@ -209,6 +209,21 @@ def auto_match_entry(bib: BibEntry, refs: list[RefCandidate]) -> tuple[str | Non
     return None, "no_match", round(best_score, 4)
 
 
+def _bib_input_anomaly_rate(entries: list[BibEntry]) -> float:
+    """Đo tỷ lệ mục BibTeX có dấu hiệu nhiễu/khuyết siêu dữ liệu đầu vào (không nhìn nhãn hay references)."""
+    if not entries:
+        return 0.0
+    anomalous = 0
+    for b in entries:
+        is_short_or_empty = len(b.norm_title) < 12
+        title_lower = b.title.lower()
+        has_url_in_title = "http://" in title_lower or "https://" in title_lower
+        no_authors = len(b.parsed_authors) == 0
+        if is_short_or_empty or has_url_in_title or no_authors:
+            anomalous += 1
+    return anomalous / len(entries)
+
+
 def _select_manual_pool(
     pubs_by_member: dict[str, list[str]],
     bib_by_paper: dict[str, list[BibEntry]],
@@ -218,7 +233,7 @@ def _select_manual_pool(
     min_manual_q: int,
     rng: random.Random,
 ) -> tuple[dict[str, list[str]], dict[tuple[str, str], tuple[str | None, str, float]]]:
-    """Chọn tối thiểu 5 bài/thành viên (mỗi bài >= 20 BibTeX & >= 20 arXiv refs) làm tập kiểm định thủ công."""
+    """Chọn ngẫu nhiên đồng đều tối thiểu 5 bài/thành viên (mỗi bài >= 20 BibTeX & >= 20 arXiv refs) làm tập Manual."""
     manual_by_member: dict[str, list[str]] = {}
     manual_truth: dict[tuple[str, str], tuple[str | None, str, float]] = {}
 
@@ -239,24 +254,15 @@ def _select_manual_pool(
                 f"Member {member_id} only has {len(eligible)} eligible manual papers "
                 f"(need {per_member_manual} with >= {min_manual_q} BibTeX entries)"
             )
-        # Ưu tiên bài có tỷ lệ khớp rõ ràng (giữ cả positive và negative tự nhiên, tránh bài toàn lỗi font)
-        scored_papers: list[tuple[float, str]] = []
-        for pid in eligible:
-            entries = bib_by_paper[pid]
+        # Lấy mẫu ngẫu nhiên đồng đều, chỉ kiểm tra ngưỡng sàn Q >= min_manual_q cặp khớp theo Q&A M3 STT 4 (không xếp hạng theo hit_rate)
+        shuffled = list(eligible)
+        rng.shuffle(shuffled)
+        chosen_rows: list[tuple[str, dict[tuple[str, str], tuple[str | None, str, float]]]] = []
+        fallback_rows: list[tuple[str, dict[tuple[str, str], tuple[str | None, str, float]]]] = []
+        for pid in shuffled:
             refs = refs_by_paper[pid]
-            hits = sum(1 for b in entries if auto_match_entry(b, refs)[0] is not None)
-            hit_rate = hits / len(entries)
-            # Ưu tiên bài có độ phủ BibTeX tốt và số entry vừa phải (20..80)
-            balance_score = hit_rate - 0.002 * max(0, len(entries) - 65)
-            scored_papers.append((balance_score, pid))
-        scored_papers.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        top_candidates = [pid for _, pid in scored_papers[: max(per_member_manual * 3, 15)]]
-        rng.shuffle(top_candidates)
-        chosen = sorted(top_candidates[:per_member_manual])
-        manual_by_member[member_id] = chosen
-
-        for pid in chosen:
-            refs = refs_by_paper[pid]
+            paper_truth: dict[tuple[str, str], tuple[str | None, str, float]] = {}
+            pos_count = 0
             for b in bib_by_paper[pid]:
                 gt_id, reason, conf = auto_match_entry(b, refs)
                 # Bước kiểm tra bổ sung cho tập manual: bắt cả các trường hợp thiếu tên tác giả nhưng tiêu đề trùng >= 90%
@@ -273,7 +279,24 @@ def _select_manual_pool(
                             gt_id = best_ref.ref_arxiv_id
                             reason = "manual_verified_title_ratio"
                             conf = round(best_fuzz, 4)
-                manual_truth[(pid, b.citation_key)] = (gt_id, reason, conf)
+                if gt_id is not None:
+                    pos_count += 1
+                paper_truth[(pid, b.citation_key)] = (gt_id, reason, conf)
+            if pos_count >= min_manual_q:
+                chosen_rows.append((pid, paper_truth))
+                if len(chosen_rows) >= per_member_manual:
+                    break
+            else:
+                fallback_rows.append((pid, paper_truth))
+
+        selected_rows = list(chosen_rows)
+        while len(selected_rows) < per_member_manual and fallback_rows:
+            selected_rows.append(fallback_rows.pop(0))
+
+        chosen = sorted(pid for pid, _ in selected_rows)
+        manual_by_member[member_id] = chosen
+        for _, paper_truth in selected_rows:
+            manual_truth.update(paper_truth)
 
     return manual_by_member, manual_truth
 
@@ -346,7 +369,11 @@ def build_labeled_dataset(
     max_train_auto: int | None = None,
 ) -> tuple[list[LabeledEntry], dict[str, Any]]:
     """Tạo bộ nhãn Manual + Automatic và chia tập train/valid/test chuẩn theo từng thành viên (k=5)."""
-    rng = random.Random(seed)
+    # Tách 3 luồng RNG độc lập để kết quả chọn & chia tập bất biến khi có hoặc không có manual_labels_path
+    rng_manual = random.Random(seed)
+    rng_auto = random.Random(seed + 1000)
+    rng_split = random.Random(seed + 2000)
+
     all_papers_sorted = sorted(set(paper_ids))
     pubs_by_member: dict[str, list[str]] = defaultdict(list)
     for pid in all_papers_sorted:
@@ -366,7 +393,7 @@ def build_labeled_dataset(
             refs_by_paper,
             per_member_manual=per_member_manual,
             min_manual_q=min_manual_q,
-            rng=rng,
+            rng=rng_manual,
         )
 
     manual_papers = {pid for pids in manual_by_member.values() for pid in pids}
@@ -386,7 +413,7 @@ def build_labeled_dataset(
             and len(bib_by_paper.get(pid, [])) >= 1
             and len(refs_by_paper.get(pid, [])) >= 1
         ]
-        rng.shuffle(cands)
+        rng_auto.shuffle(cands)
         eligible_auto_by_member[member_id] = cands
 
     # Lấy vòng tròn theo thành viên để bảo đảm cân đối giữa 5 dải ID
@@ -418,30 +445,42 @@ def build_labeled_dataset(
         "test": {"manual": 0, "auto": 0},
     }
 
+    manual_cap: dict[str, dict[str, int]] = {}
     for mid in sorted(pubs_by_member):
         m_list = list(manual_by_member.get(mid, []))
         a_list = list(auto_by_member.get(mid, []))
-        rng.shuffle(m_list)
-        rng.shuffle(a_list)
         if len(m_list) < 3 or len(a_list) < 2:
             raise ValueError(f"Member {mid} lacks papers for train/valid/test split: manual={len(m_list)}, auto={len(a_list)}")
+        manual_cap[mid] = {"train": len(m_list) - 2, "valid": 1, "test": 1}
 
-        paper_partition[m_list[0]] = "test"
+        rng_split.shuffle(a_list)
         paper_partition[a_list[0]] = "test"
-        split_counts["test"]["manual"] += 1
-        split_counts["test"]["auto"] += 1
-
-        paper_partition[m_list[1]] = "valid"
         paper_partition[a_list[1]] = "valid"
-        split_counts["valid"]["manual"] += 1
+        split_counts["test"]["auto"] += 1
         split_counts["valid"]["auto"] += 1
-
-        for pid in m_list[2:]:
-            paper_partition[pid] = "train"
-            split_counts["train"]["manual"] += 1
         for pid in a_list[2:]:
             paper_partition[pid] = "train"
             split_counts["train"]["auto"] += 1
+
+    # Phân tầng 3:1:1 nhánh Manual thuần theo độ nhiễu đầu vào BibTeX (không nhìn nhãn hay references)
+    all_manual_ids = [
+        pid
+        for mid in sorted(manual_by_member)
+        for pid in manual_by_member[mid]
+    ]
+    all_manual_ids.sort(
+        key=lambda pid: (-_bib_input_anomaly_rate(bib_by_paper.get(pid, [])), pid)
+    )
+    slot_pattern = ("train", "valid", "train", "test", "train")
+    for idx, pid in enumerate(all_manual_ids):
+        mid = assign_member_id(pid)
+        preferred = slot_pattern[idx % 5]
+        for slot in (preferred, "train", "valid", "test"):
+            if manual_cap[mid][slot] > 0:
+                paper_partition[pid] = slot
+                manual_cap[mid][slot] -= 1
+                split_counts[slot]["manual"] += 1
+                break
 
     # Gán nhãn toàn bộ BibTeX entries thuộc các bài đã chọn
     labeled_entries: list[LabeledEntry] = []

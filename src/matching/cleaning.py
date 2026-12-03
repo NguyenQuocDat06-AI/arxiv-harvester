@@ -13,13 +13,22 @@ _STOPWORDS = frozenset({
 })
 
 _ARXIV_NEW_RE = re.compile(
-    r"(?:arxiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf|src)/)?(\d{4}\.\d{4,5})(?:v\d+)?\b",
+    r"(?:"
+    r"arxiv\.?\s*org\\?/(?:abs|pdf|src|html)/?\s*"
+    r"|10\.48550/arxiv\."
+    r"|\\doarxiv\s*\{"
+    r"|eprint\s*[:=]\s*(?:arxiv\s*[:/]?\s*)?"
+    r"|(?:\barxiv(?:\})?\s*(?:preprint|e-?prints?)?(?:\s*(?:arxiv|[a-z-]+\.[a-z-]+))?\s*[-:/.\s=]+\s*(?:abs/)?)"
+    r"|(?:corr\s*[-:/,\s]+\s*abs/)"
+    r")((?:0[7-9]|[12]\d)(?:0[1-9]|1[0-2])\.\d{4,5})(?:v\d+)?\b",
     re.IGNORECASE,
 )
+_ARXIV_NEW_BARE_RE = re.compile(r"^((?:0[7-9]|[12]\d)(?:0[1-9]|1[0-2])\.\d{4,5})(?:v\d+)?$")
 _ARXIV_OLD_RE = re.compile(
-    r"(?:arxiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf|src)/)?([a-z-]+(?:\.[a-z-]+)?/\d{7})(?:v\d+)?\b",
+    r"(?:arxiv\.?\s*org/(?:abs|pdf|src|html)/|eprint\s*[:=]\s*|\barxiv\s*[:/\s=-]+\s*(?:abs/)?)([a-z-]+(?:\.[a-z-]+)?/\d{7})(?:v\d+)?\b",
     re.IGNORECASE,
 )
+_ARXIV_OLD_BARE_RE = re.compile(r"^([a-z-]+(?:\.[a-z-]+)?/\d{7})(?:v\d+)?$", re.IGNORECASE)
 _YEAR_RE = re.compile(r"\b(19\d{2}|20[0-3]\d)\b")
 _LATEX_CMD_ARG_RE = re.compile(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}")
 _LATEX_ACCENT_SYM_RE = re.compile(r"\\[\"'\^`~=.]\s*\{?([a-zA-Z])\}?")
@@ -153,17 +162,17 @@ def parse_author_surnames(authors: Any) -> list[tuple[str, str]]:
 
 
 def extract_arxiv_id(*texts: Any) -> str | None:
-    """Trích xuất arXiv ID chuẩn (bỏ hậu tố vN) từ URL, DOI hoặc chuỗi raw."""
+    """Trích xuất arXiv ID chuẩn (bỏ hậu tố vN) từ URL, DOI, eprint hoặc ngữ cảnh có dấu hiệu arXiv."""
     for raw in texts:
         if not raw:
             continue
         s = str(raw).strip()
         if not s:
             continue
-        m_new = _ARXIV_NEW_RE.search(s)
+        m_new = _ARXIV_NEW_RE.search(s) or _ARXIV_NEW_BARE_RE.match(s)
         if m_new:
             return m_new.group(1)
-        m_old = _ARXIV_OLD_RE.search(s)
+        m_old = _ARXIV_OLD_RE.search(s) or _ARXIV_OLD_BARE_RE.match(s)
         if m_old:
             return m_old.group(1).lower()
     return None

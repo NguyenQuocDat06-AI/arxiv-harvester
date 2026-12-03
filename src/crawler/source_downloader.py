@@ -411,7 +411,7 @@ def _download_stream(
     while attempt <= max_retries:
         wait_started = time.monotonic()
         try:
-            rate_limiter.wait("arxiv", interval=max(1.0, rate_limit_sec))
+            rate_limiter.wait("arxiv", interval=max(3.0, rate_limit_sec))
         except CooldownDeferred as error:
             details.update(error_message=str(error), rate_limited=True, retry_after_sec=error.retry_after)
             return 0
