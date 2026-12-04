@@ -10,9 +10,9 @@ Các sản phẩm đi kèm của nhóm:
 
 Đồ án gồm 3 giai đoạn nối tiếp nhau trên cùng một kho mã nguồn:
 
-1. **Milestone 1: Thu thập dữ liệu (`src/crawler/`)**: Quét dải mã arXiv được phân công cho 5 thành viên (mỗi người 5.000 bài từ tháng 06/2024 đến tháng 02/2025), lấy đầy đủ lịch sử phiên bản từ v1 đến vN, tải gói nguồn về và lọc bỏ tệp hình ảnh ngay khi giải nén (chỉ giữ `.tex`, `.bib`, `.bbl`), đồng thời thu thập danh sách trích dẫn từ Semantic Scholar API.
-2. **Milestone 2: Phân tích cấu trúc và khử trùng (`src/parser/`)**: Tìm tệp gốc biên dịch LaTeX, mở rộng các lệnh `\input` và `\include`, dựng cây cấu trúc bài báo (mục, đoạn, danh sách, câu, công thức toán, hình/bảng), chuẩn hóa ký hiệu toán học, gộp thông tin tài liệu tham khảo từ `.bib`, `\bibitem`, `.bbl`, đổi lại khóa `\cite{}` thống nhất giữa các phiên bản và kiểm tra tính toàn vẹn 5 bảng bằng SQLite.
-3. **Milestone 3: Khớp tài liệu tham khảo (`src/matching/`)**: Tạo tập dữ liệu gán nhãn thủ công và tự động, trích xuất 25 đặc trưng (kết hợp thông tin tiêu đề, tác giả, năm và ngữ cảnh câu trích dẫn lấy từ cây cấu trúc ở Milestone 2, không dùng LLM hay mô hình ngôn ngữ tiền huấn luyện), huấn luyện 4 mô hình học máy cổ điển để xếp hạng ứng viên theo độ đo MRR@5 và đóng gói thành 6 bảng Parquet xuất bản lên Hugging Face.
+1. **Milestone 1 (M1): Thu thập dữ liệu (`src/crawler/`)**: Quét dải mã arXiv được phân công cho 5 thành viên (mỗi người 5.000 bài từ tháng 06/2024 đến tháng 02/2025), lấy đầy đủ lịch sử phiên bản từ v1 đến vN, tải gói nguồn về và lọc bỏ tệp hình ảnh ngay khi giải nén (chỉ giữ `.tex`, `.bib`, `.bbl`), đồng thời thu thập danh sách trích dẫn từ Semantic Scholar API.
+2. **Milestone 2 (M2): Phân tích cấu trúc và khử trùng (`src/parser/`)**: Tìm tệp gốc biên dịch LaTeX, mở rộng các lệnh `\input` và `\include`, dựng cây cấu trúc bài báo (mục, đoạn, danh sách, câu, công thức toán, hình/bảng), chuẩn hóa ký hiệu toán học, gộp thông tin tài liệu tham khảo từ `.bib`, `\bibitem`, `.bbl`, đổi lại khóa `\cite{}` thống nhất giữa các phiên bản và kiểm tra tính toàn vẹn 5 bảng bằng SQLite.
+3. **Milestone 3 (M3): Khớp tài liệu tham khảo (`src/matching/`)**: Tạo tập dữ liệu gán nhãn thủ công và tự động, trích xuất 25 đặc trưng (kết hợp thông tin tiêu đề, tác giả, năm và ngữ cảnh câu trích dẫn lấy từ cây cấu trúc ở Milestone 2, không dùng LLM hay mô hình ngôn ngữ tiền huấn luyện), huấn luyện 4 mô hình học máy cổ điển để xếp hạng ứng viên theo độ đo MRR@5 và đóng gói thành 6 bảng Parquet xuất bản lên Hugging Face.
 
 ### Bảng tóm tắt số liệu trên 25.000 bài báo
 
@@ -23,13 +23,13 @@ Toàn bộ thời gian chạy và mức dùng bộ nhớ của Milestone 1 và M
 | M1 | Số bài báo và phiên bản | 25.000 bài / 41.498 bản | 38.554 bản có TeX, 2.764 bản chỉ có PDF hoặc thiếu TeX, 169 bản lỗi 404 |
 | M1 | Giảm dung lượng nguồn sau lọc ảnh | -89,30% | Trung bình từ 9,48 MiB xuống 1,02 MiB mỗi bài; tổng kho nguồn sạch là 22,72 GiB |
 | M1 | Dữ liệu trích dẫn thu thập được | 976.351 / 456.149 dòng | 976.351 dòng tổng cộng (0 mồ côi), trong đó 456.149 dòng có mã đích trên arXiv |
-| M1 | Hiệu năng chạy trên Colab chỉ dùng CPU | 208.753,13 giây (8,35 s/bài) | 6 phiên (5 thành viên và phiên chạy nối tiếp phần của 24120470), Python 3.13.18, RAM đỉnh 1.227,73 MiB (TB 686,54 MiB) |
+| M1 | Hiệu năng chạy trên Colab chỉ dùng CPU | 208.753,13 giây (8,35 s/bài) | 6 phiên (5 thành viên và phiên chạy nối tiếp phần của 24120470), Python 3.13.18, RAM đỉnh 1.227,73 MiB (trung bình 686,54 MiB) |
 | M2 | Tỷ lệ dựng được cây cấu trúc | 97,34% trên nguồn TeX | 33.025 bản thành công hoàn toàn (85,66%) và 4.503 bản bán phần (11,68%) trên 13 loại nút cấu trúc |
 | M2 | Tỷ lệ khử trùng xuyên phiên bản | -35,04% và -35,83% | Bảng `elements` còn 15.006.000 dòng; bảng `bibtex` còn 1.177.293 dòng; `hierarchy` có 22.532.299 cạnh |
-| M2 | Hiệu năng chạy trên Colab chỉ dùng CPU | 18.692,09 giây | 5 giờ 11 phút 32 giây cho 5 phiên chạy mới (0,7477 giây/bài), RAM đỉnh 845,34 MiB (TB 240,00 MiB) |
+| M2 | Hiệu năng chạy trên Colab chỉ dùng CPU | 18.692,09 giây | 5 giờ 11 phút 32 giây cho 5 phiên chạy mới (0,7477 giây/bài), RAM đỉnh 845,34 MiB (trung bình 240,00 MiB) |
 | M3 | Quy mô tập gán nhãn | 3.022 bài / 164.327 mục | 25 bài gán nhãn thủ công chọn ngẫu nhiên đồng đều (`Q >= 20`, 1.903 mục) và 2.997 bài gán nhãn tự động (12,0%, 162.424 mục) |
 | M3 | Điểm MRR@5 trên tập kiểm thử | 0,9974 (LightGBM) so với 0,9356 (Quy tắc cơ sở) | Tính trên 194 cặp có đích arXiv (khoảng tin cậy 95% `[0,9953; 1,0000]`; quy đổi toàn bảng 577 dòng = 0,3354) |
-| HF | Bộ dữ liệu 6 bảng Parquet | 38 phân mảnh / 39.361.068 dòng / 3,92 GiB | Đóng gói nén Snappy phẳng, xem trực tiếp được trên trình xem dữ liệu của Hugging Face |
+| Hugging Face | Bộ dữ liệu 6 bảng Parquet | 38 phân mảnh / 39.361.068 dòng / 3,92 GiB | Đóng gói nén Snappy phẳng, xem trực tiếp được trên trình xem dữ liệu của Hugging Face |
 
 ## Tổ chức thư mục
 
@@ -220,6 +220,7 @@ Nếu tính trên toàn bộ số dòng trong bảng `predictions` (coi các m�
 #### Kết quả kiểm thử suy giảm siêu dữ liệu khi nhiễu hoặc khuyết tiêu đề `.bbl` (mẫu 535 bài và kiểm định chéo 5 phần)
 
 Để đánh giá khả năng phục hồi thông tin khi mất mã arXiv tường minh hoặc tệp `.bbl` bị rút gọn, khuyết hoàn toàn tiêu đề, nhóm chạy `python -m matching.analysis` trên tập mẫu phân tầng 535 bài (`500` bài huấn luyện tự động, đầy đủ `25` bài gán nhãn thủ công và `10` bài kiểm định, kiểm thử tự động, không làm thay đổi bảng `predictions` chính thức):
+- Kịch bản dữ liệu gốc (`S0`): giữ nguyên siêu dữ liệu BibTeX thực tế để làm mốc so sánh.
 - Kịch bản ẩn mã arXiv tường minh (`S1`): xóa DOI, URL và `explicit_arxiv_id`, buộc mô hình phải khớp qua tiêu đề, tác giả, năm và ngữ cảnh.
 - Kịch bản rút gọn tiêu đề (`S2`): cắt còn 40% từ đầu tiêu đề (tối thiểu 2 từ), ẩn mã arXiv trực tiếp và chỉ giữ họ tác giả đầu.
 - Kịch bản khuyết tiêu đề (`S3`): ẩn hoàn toàn tiêu đề và mã arXiv, mô hình chỉ còn dựa vào tác giả, năm, khóa trích dẫn, vị trí tương đối và ngữ cảnh câu trích dẫn từ cây M2.
@@ -278,7 +279,7 @@ predictions = load_dataset("nquocdat06/arxiv-harvester-data", name="predictions"
 | Nguyễn Đình Tuấn | 24120237 | [@tuan0306](https://github.com/tuan0306) | 2502.03235 đến 2502.08234 | Tải mã nguồn, nối tiếp HTTP Range, kiểm toán nguồn, sao lưu và huấn luyện mô hình M3 |
 | Trần Nguyên Tân | 24120438 | [@nguyentan10052006-cmyk](https://github.com/nguyentan10052006-cmyk) | 2407.12839 đến 2407.17838 | Truy vấn lô Semantic Scholar, tải bù trích dẫn, tiền xử lý văn bản và gán nhãn M3 |
 | Dương Phan Minh Trí | 24120470 | [@takryudor](https://github.com/takryudor) | 2406.17938 đến 2407.02838 | Thiết kế bảng Parquet, gộp phân vùng, phân tích LaTeX/BibTeX, kiểm chuẩn và đặc trưng M3 |
-| Trịnh Vỹ Triết | 24120474 | [@AIVIETNAM-AIO-Triet-Descartes](https://github.com/AIVIETNAM-AIO-Triet-Descartes) | 2406.12938 đến 2406.17937 | Giao diện dòng lệnh, chạy thực nghiệm Google Colab và Kaggle, đo tài nguyên, Jupyter Book, đóng gói HF và Poster |
+| Trịnh Vỹ Triết | 24120474 | [@AIVIETNAM-AIO-Triet-Descartes](https://github.com/AIVIETNAM-AIO-Triet-Descartes) | 2406.12938 đến 2406.17937 | Giao diện dòng lệnh, chạy thực nghiệm Google Colab và Kaggle, đo tài nguyên, Jupyter Book, đóng gói Hugging Face và Poster |
 
 ## Tài liệu tham khảo
 

@@ -365,7 +365,7 @@ def render_charts(
 
     # Tầng trên (y = 1.24 -> 2.24): 4 khối xử lý nối mũi tên vector sắc nét
     stage_cards = [
-        (0.04, 1.72, "M1: Thu thập đa bản", "Atom XML, OAI-PMH, S2", "Lọc ảnh tar, giữ .tex/.bib/.bbl", f"{fmt_int_vi(lbl['total_corpus_papers'])} bài, 456k trích dẫn", "#003F88", "#EBF1F8"),
+        (0.04, 1.72, "M1: Thu thập đa bản", "Atom XML, OAI-PMH, Sem. Scholar", "Lọc ảnh tar, giữ .tex/.bib/.bbl", f"{fmt_int_vi(lbl['total_corpus_papers'])} bài, 456k trích dẫn", "#003F88", "#EBF1F8"),
         (1.98, 1.72, "M2: Phân tích LaTeX", "\\documentclass, \\input", "Cây 13 loại nút, khử 2 tầng", "15,01M nút, 1,18M BibTeX", "#003F88", "#EBF1F8"),
         (3.92, 1.72, "M3: Xếp hạng cổ điển", "25 biến (21 + 4 ngữ cảnh M2)", "LightGBM (lambdarank)", f"{fmt_int_vi(lbl['total_labeled_papers'])} bài, {fmt_dec_vi(pairs_m, 2)}M cặp", "#2B6CB0", "#EBF1F8"),
         (5.86, 1.72, "Đóng gói và Xuất bản", "6 bảng Parquet (Snappy)", "Kiểm chứng DAG qua SQLite", "38 phân mảnh, 3,92 GiB", ACCENT_TEAL_HEX, "#E6F4F4"),
@@ -626,22 +626,22 @@ def render_charts(
     plt.close(fig)
     paths["features"] = p3
 
-    # 3. Khối công thức toán chuẩn STIX (MRR@5 và Recall@k kèm quy ước Q&A M3)
-    fig = plt.figure(figsize=(7.62, 0.76))
+    # 3. Khối công thức toán chuẩn STIX (MRR@5 và Recall@k kèm quy ước Q&A M3 và chú giải viết tắt)
+    fig = plt.figure(figsize=(7.62, 0.90))
     axf = fig.add_axes([0, 0, 1, 1])
     axf.set_xlim(0, 7.62)
-    axf.set_ylim(0, 0.76)
+    axf.set_ylim(0, 0.90)
     axf.axis("off")
-    axf.add_patch(FancyBboxPatch((0.0, 0.01), 7.62, 0.74, boxstyle="square,pad=0.0", facecolor="#F8FAFC", edgecolor="none", zorder=1))
-    axf.plot([0.0, 7.62], [0.745, 0.745], color="#CBD5E1", lw=0.9, zorder=2)
+    axf.add_patch(FancyBboxPatch((0.0, 0.01), 7.62, 0.88, boxstyle="square,pad=0.0", facecolor="#F8FAFC", edgecolor="none", zorder=1))
+    axf.plot([0.0, 7.62], [0.885, 0.885], color="#CBD5E1", lw=0.9, zorder=2)
     axf.plot([0.0, 7.62], [0.015, 0.015], color="#CBD5E1", lw=0.9, zorder=2)
-    axf.plot([0.03, 0.03], [0.015, 0.745], color="#003F88", lw=3.8, zorder=3)
+    axf.plot([0.03, 0.03], [0.015, 0.885], color="#003F88", lw=3.8, zorder=3)
     axf.text(
-        0.18, 0.49,
+        0.18, 0.65,
         r"$\mathrm{MRR@5} = \frac{1}{|Q|}\sum_{i=1}^{|Q|}\frac{\mathbf{1}(\mathrm{rank}_i \leq 5)}{\mathrm{rank}_i}$"
         + "          "
         + r"$\mathrm{Recall@}k = \frac{1}{|Q|}\sum_{i=1}^{|Q|}\mathbf{1}(\mathrm{rank}_i \leq k)$",
-        va="center", ha="left", fontsize=9.8, color="#002855", zorder=4,
+        va="center", ha="left", fontsize=9.6, color="#002855", zorder=4,
     )
     test_pos_q = best_test["n_positive_entries"]
     test_tot_q = best_test["n_entries"]
@@ -649,9 +649,14 @@ def render_charts(
     man_pos_q = fmt_int_vi(lbl["manual_positive_entries"])
     man_tot_q = fmt_int_vi(lbl["manual_entries"])
     axf.text(
-        0.18, 0.16,
-        rf"Quy ước Q&A M3: $|Q|$ chỉ tính cặp có đích arXiv (Kiểm thử 10 bài: ${test_pos_q}/{test_tot_q}$; KĐC 5 phần: ${man_pos_q}/{man_tot_q}$; chia toàn bảng ${test_tot_q}$ dòng $= {test_all_mrr_math}$).",
-        va="center", ha="left", fontsize=7.25, color="#4A5568", zorder=4,
+        0.18, 0.33,
+        rf"Quy ước Q&A M3: $|Q|$ chỉ tính cặp có đích arXiv (kiểm thử 10 bài: ${test_pos_q}/{test_tot_q}$; kiểm định chéo 5 phần: ${man_pos_q}/{man_tot_q}$; chia ${test_tot_q}$ dòng $= {test_all_mrr_math}$).",
+        va="center", ha="left", fontsize=7.15, color="#4A5568", zorder=4,
+    )
+    axf.text(
+        0.18, 0.13,
+        "Quy ước viết tắt: TC: thủ công; TĐ: tự động; KĐC: kiểm định chéo; KTC: khoảng tin cậy; S0: gốc; S2: rút gọn .bbl; S3: ẩn tiêu đề.",
+        va="center", ha="left", fontsize=7.25, fontweight="bold", color="#003F88", zorder=4,
     )
     p_form = charts_dir / "chart_m3_formula_strip.png"
     fig.savefig(p_form)
@@ -1295,7 +1300,7 @@ def build_poster(
         [
             ("Bối cảnh bài toán", "Kho bài báo arXiv tăng trưởng nhanh kèm mã nguồn LaTeX đa phiên bản, nhưng cấu trúc tài liệu và liên kết trích dẫn BibTeX chưa được chuẩn hóa đồng nhất ở quy mô lớn."),
             ("Thách thức thực tế", f"Trên {fmt_int_vi(meda['n_entries_analyzed'])} mục BibTeX của {fmt_int_vi(feature_eda['n_papers_analyzed'])} bài khảo sát dữ liệu: {fmt_dec_vi(meda['missing_doi_pct'], 1)}% thiếu DOI, {fmt_dec_vi(meda['missing_url_pct'], 1)}% thiếu URL, {fmt_dec_vi(meda['missing_title_pct'], 1)}% khuyết tiêu đề; quy trình chạy trên Google Colab chỉ dùng CPU, không dùng LLM."),
-            ("Mục tiêu nghiên cứu", "Xây dựng quy trình khép kín từ M1 qua M2 đến M3 trên 25.000 bài (từ 06/2024 đến 02/2025), xuất bản 6 bảng Parquet trên Hugging Face và đạt MRR@5 ≥ 0,99 trên |Q| (theo Q&A M3)."),
+            ("Mục tiêu nghiên cứu", "Xây dựng quy trình 3 mốc (M1 thu thập, M2 phân tích LaTeX, M3 khớp trích dẫn) trên 25.000 bài (từ 06/2024 đến 02/2025), xuất bản 6 bảng Parquet trên Hugging Face và đạt MRR@5 ≥ 0,99 trên tập truy vấn |Q|."),
         ],
         font_size=10.0,
         space_after=3.6,
@@ -1348,10 +1353,10 @@ def build_poster(
     t1_headers = ["Mốc", "Hạng mục đo", "Kết quả", "Chi tiết kiểm toán dữ liệu và tài nguyên Colab CPU"]
     t1_rows = [
         ("M1", "Quy mô và lọc ảnh", "25.000 bài / -89,30%", f"41.498 bản (38.554 TeX, 2.764 PDF); {fmt_int_vi(m2_summary['course_references'])} cạnh arXiv (0 mồ côi)"),
-        ("M1", "Hiệu năng Colab CPU", f"{fmt_int_vi(round(m1_wall))} s ({fmt_dec_vi(m1_avg_p, 2)} s/bài)", f"6 phiên ({fmt_dec_vi(m1_avg_v, 2)} s/bản); RAM đỉnh {fmt_dec_vi(m1_peak, 2)} MiB, TB {fmt_dec_vi(m1_mean_ram, 2)} MiB; Đĩa {fmt_dec_vi(m1_disk_gib, 2)} GiB"),
+        ("M1", "Hiệu năng Colab CPU", f"{fmt_int_vi(round(m1_wall))} s ({fmt_dec_vi(m1_avg_p, 2)} s/bài)", f"6 phiên ({fmt_dec_vi(m1_avg_v, 2)} s/bản); RAM đỉnh {fmt_dec_vi(m1_peak, 2)} MiB, trung bình {fmt_dec_vi(m1_mean_ram, 2)} MiB; Đĩa {fmt_dec_vi(m1_disk_gib, 2)} GiB"),
         ("M2", "Dựng cây cấu trúc", f"{fmt_dec_vi(parsed_pct, 2)}% nguồn TeX", f"{fmt_int_vi(sc['success'])} bản thành công (85,66%) và {fmt_int_vi(sc['partial'])} bản bán phần (13 loại nút)"),
         ("M2", "Khử trùng 2 tầng", f"-{fmt_dec_vi(elem_red, 2)}% / -{fmt_dec_vi(bib_red, 2)}%", "elements: 23,10M còn 15,01M dòng; bibtex: 1,83M còn 1,18M dòng"),
-        ("M2", "Hiệu năng Colab CPU", f"{fmt_dec_vi(bm['total_profiler_sec'], 2)} s (0,75 s/bài)", f"5 phiên (chạy mới hoàn toàn); RAM TB 240,00 MiB, đỉnh {fmt_dec_vi(bm['max_session_peak_rss_mib'], 2)} MiB"),
+        ("M2", "Hiệu năng Colab CPU", f"{fmt_dec_vi(bm['total_profiler_sec'], 2)} s (0,75 s/bài)", f"5 phiên (chạy mới); RAM trung bình 240,00 MiB, đỉnh {fmt_dec_vi(bm['max_session_peak_rss_mib'], 2)} MiB"),
     ]
     for c_idx, h_txt in enumerate(t1_headers):
         cell = t1.cell(0, c_idx)
@@ -1415,7 +1420,7 @@ def build_poster(
     tbl_headers = ["Tên bảng", "Số dòng", "Phân mảnh", "Dung lượng", "Khóa chính và nội dung lưu trữ chính"]
     tbl_meta = [
         ("papers", "Khóa (arxiv_id); tiêu đề, tác giả, ngày nộp phiên bản, nơi công bố"),
-        ("references", "Khóa (arxiv_id, ref_arxiv_id); siêu dữ liệu và mã S2 bài trích dẫn"),
+        ("references", "Khóa (arxiv_id, ref_arxiv_id); siêu dữ liệu và mã Semantic Scholar"),
         ("elements", "Khóa (element_id); loại nút cấu trúc và nội dung câu, công thức, bảng"),
         ("hierarchy", "Khóa (arxiv_id, version, element_id, parent_id); cây theo phiên bản"),
         ("bibtex", "Khóa (arxiv_id, citation_key); mục trích dẫn hợp nhất .bib và .bbl"),
@@ -1508,7 +1513,7 @@ def build_poster(
     _add_rich_list(
         slide, rx, 3.09, cw, 1.55,
         [
-            ("Gán nhãn và chia tách", f"{lbl['manual_papers']} bài thủ công (`Q ≥ 20`/bài; `labels/manual_labels_reviewed.jsonl`: {fmt_int_vi(lbl['manual_entries'])} mục, {fmt_int_vi(lbl['manual_positive_entries'])} khớp, gồm 85 ca khó) và {fmt_int_vi(lbl['auto_papers'])} bài tự động ({fmt_dec_vi(auto_pct, 1)}%; {fmt_dec_vi(cand_m, 2)}M cặp). Dòng JSONL: `{{\"arxiv_id\", \"citation_key\", \"groundtruth_arxiv_id\"}}`; chia theo bài báo (Huấn luyện {fmt_int_vi(sp_cnt['train'])}, Kiểm định {fmt_int_vi(sp_cnt['valid'])}, Kiểm thử {fmt_int_vi(sp_cnt['test'])})."),
+            ("Gán nhãn và chia tách", f"{lbl['manual_papers']} bài thủ công (TC; `Q ≥ 20`/bài; `labels/manual_labels_reviewed.jsonl`: {fmt_int_vi(lbl['manual_entries'])} mục, {fmt_int_vi(lbl['manual_positive_entries'])} khớp, gồm 85 ca khó) và {fmt_int_vi(lbl['auto_papers'])} bài tự động (TĐ; {fmt_dec_vi(auto_pct, 1)}%; {fmt_dec_vi(cand_m, 2)}M cặp). Dòng JSONL: `{{\"arxiv_id\", \"citation_key\", \"groundtruth_arxiv_id\"}}`; chia theo bài báo (Huấn luyện {fmt_int_vi(sp_cnt['train'])}, Kiểm định {fmt_int_vi(sp_cnt['valid'])}, Kiểm thử {fmt_int_vi(sp_cnt['test'])})."),
             ("Siêu dữ liệu và vị trí (21 biến)", f"Chuẩn hóa lệnh LaTeX và dấu tiếng châu Âu; 7 độ đo tiêu đề, 5 họ tác giả (bền với `et al.`), 5 biến thời gian/khóa phản ánh Δy (0 năm: {fmt_dec_vi(lag0_pct, 2)}%; +1 năm: {fmt_dec_vi(lag1_pct, 2)}%) và 4 biến vị trí tương đối trong tập ứng viên."),
             ("Ngữ cảnh cây M2 (4 biến)", f"Truy vết câu `\\cite{{}}` từ `elements`/`hierarchy` (đạt {fmt_dec_vi(meda['has_m2_hierarchy_ctx_pct'], 2)}%): khi thiếu tiêu đề `.bbl`, họ tác giả trong câu tách rõ cặp đúng so với sai ({fmt_dec_vi(hier_auth_stat['pos_mean']*100, 2)}% so với {fmt_dec_vi(hier_auth_stat['neg_mean']*100, 2)}%; ROC-AUC = {fmt_dec_vi(hier_auth_stat['roc_auc'], 4)})."),
         ],
@@ -1523,24 +1528,24 @@ def build_poster(
     headers.append(_add_academic_section(slide, rx, 8.34, cw, "6. KẾT QUẢ XẾP HẠNG VÀ KIỂM ĐỊNH ĐỘ BỀN MÔ HÌNH (M3)"))
     section_bounds.append(("S6", rx, 8.34, rx + cw, 16.72))
 
-    slide.shapes.add_picture(str(charts["formula"]), Inches(rx), Inches(8.78), width=Inches(cw), height=Inches(0.76))
-    slide.shapes.add_picture(str(charts["models"]), Inches(rx), Inches(9.58), width=Inches(cw), height=Inches(2.72))
+    slide.shapes.add_picture(str(charts["formula"]), Inches(rx), Inches(8.78), width=Inches(cw), height=Inches(0.90))
+    slide.shapes.add_picture(str(charts["models"]), Inches(rx), Inches(9.72), width=Inches(cw), height=Inches(2.70))
     _add_caption(
-        slide, rx, 12.32, cw, 0.22,
+        slide, rx, 12.44, cw, 0.22,
         "Hình 4:",
-        f"MRR@5 (|Q|) và KTC 95% (Bootstrap): kiểm thử 10 bài 5TC+5TĐ (a) và KĐC 5 phần {lbl['manual_papers']} bài thủ công trên S0, S2, S3 (b).",
+        f"MRR@5 (|Q|) và khoảng tin cậy 95%: kiểm thử 10 bài 5TC+5TĐ (a) và kiểm định chéo 5 phần {lbl['manual_papers']} bài trên S0, S2, S3 (b).",
     )
-    slide.shapes.add_picture(str(charts["ablation"]), Inches(rx), Inches(12.58), width=Inches(cw), height=Inches(2.26))
-    _add_caption(slide, rx, 14.86, cw, 0.22, "Hình 5:", f"Phân tích loại bỏ đặc trưng trên kiểm định chéo 5 phần (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}, kịch bản ẩn tiêu đề S3).")
+    slide.shapes.add_picture(str(charts["ablation"]), Inches(rx), Inches(12.70), width=Inches(cw), height=Inches(2.24))
+    _add_caption(slide, rx, 14.96, cw, 0.22, "Hình 5:", f"Phân tích loại bỏ đặc trưng trên kiểm định chéo 5 phần (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}, kịch bản ẩn tiêu đề S3).")
 
-    _add_rect(slide, rx, 15.13, cw, 0.012, BORDER)
+    _add_rect(slide, rx, 15.22, cw, 0.012, BORDER)
     delta_full = best_test["mrr_at_5"] - heur_test["mrr_at_5"]
     best_ci = best_test["mrr_at_5_ci95"]
     cv_s3_a2 = cv_all_main["S3_missing_title_rescue"]["ablation"]["A2_plus_pool_relative"]
     cv_s0_rf = cv_all_main["S0_clean"]["models"]["random_forest"]["mrr_at_5_mean"]
     cv_s3_rf = cv_all_main["S3_missing_title_rescue"]["models"]["random_forest"]["mrr_at_5_mean"]
     _add_rich_list(
-        slide, rx, 15.19, cw, 1.48,
+        slide, rx, 15.27, cw, 1.41,
         [
             (
                 f"Tập kiểm thử 10 bài (5TC+5TĐ, |Q| = {fmt_int_vi(best_test['n_positive_entries'])})",
@@ -1548,7 +1553,7 @@ def build_poster(
             ),
             (
                 f"Kiểm định chéo 5 phần (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}) và Kiểm thử suy giảm",
-                f"Khi suy giảm `.bbl` trên tập kiểm thử (`S2`, `S3`), LightGBM (A3) dẫn đầu (`S2: {fmt_dec_vi(s2_best['mrr_at_5'], 4)}`, `S3: {fmt_dec_vi(s3_best_pos, 4)}`, tăng từ A1 đến A3). Trên KĐC 5 phần, LightGBM dẫn đầu `S2` ({fmt_dec_vi(cv_s2_lgb, 4)}), còn tại `S3` khuyết tiêu đề, các KTC 95% giao nhau ({fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_low'], 3)} đến {fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_high'], 3)}), A3 và Random Forest đồng dẫn đầu `Recall@5` ({fmt_dec_vi(cv_s3_a3['recall_at_5_mean']*100, 2)}%); Random Forest/A2 nhỉnh nhẹ MRR@5 {fmt_dec_vi(cv_s3_rf, 4)}/{fmt_dec_vi(cv_s3_a2['mrr_at_5_mean'], 4)}.",
+                f"Khi suy giảm `.bbl` trên tập kiểm thử (`S2`, `S3`), LightGBM (A3) dẫn đầu (`S2: {fmt_dec_vi(s2_best['mrr_at_5'], 4)}`, `S3: {fmt_dec_vi(s3_best_pos, 4)}`, tăng từ A1 đến A3). Trên KĐC 5 phần, LightGBM dẫn đầu `S2` ({fmt_dec_vi(cv_s2_lgb, 4)}), còn tại `S3` ẩn tiêu đề, các KTC 95% giao nhau ({fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_low'], 3)} đến {fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_high'], 3)}), A3 và Random Forest đồng dẫn đầu `Recall@5` ({fmt_dec_vi(cv_s3_a3['recall_at_5_mean']*100, 2)}%); Random Forest/A2 nhỉnh nhẹ MRR@5 {fmt_dec_vi(cv_s3_rf, 4)}/{fmt_dec_vi(cv_s3_a2['mrr_at_5_mean'], 4)}.",
             ),
         ],
         font_size=8.95,
