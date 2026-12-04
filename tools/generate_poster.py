@@ -584,7 +584,7 @@ def render_charts(
     ]
     ax_auc.legend(handles=legend_handles, frameon=False, fontsize=7.3, ncol=3, loc="upper center", bbox_to_anchor=(0.45, 1.115), columnspacing=0.8, handletextpad=0.4)
 
-    lag_labels = ["-2", "-1", "0", "+1", "+2", "≥+3"]
+    lag_labels = ["-2", "-1", "0", "+1", "+2", "+3..+4"]
     lag_pcts = [
         yl["-2"]["pct"],
         yl["-1"]["pct"],
@@ -1485,7 +1485,7 @@ def build_poster(
     _add_rich_list(
         slide, lx, 19.67, cw, 1.44,
         [
-            ("Đóng gói và kiểm chuẩn", "Hợp nhất 75.000 tệp thành viên (3,89 GiB) thành 38 phân mảnh Parquet nén Snappy (3,92 GiB); kiểm định khóa ngoại và đồ thị DAG đạt 0 lỗi (`structural_valid = True`)."),
+            ("Đóng gói và kiểm chuẩn", "Hợp nhất 75.000 tệp M2 (3,89 GiB) thành 35 phân mảnh (3,84 GiB), ghép thêm 3 phân mảnh M1/M3 thành 38 phân mảnh Parquet nén Snappy (3,92 GiB); kiểm định khóa ngoại và đồ thị DAG đạt 0 lỗi `(structural_valid = True)`."),
             ("Phân tách theo thành viên", "Tách 5 gói dữ liệu cá nhân độc lập (5.000 bài/thành viên) bảo toàn đầy đủ 6 bảng và phần tập nhãn phục vụ nộp bài riêng trên Hugging Face theo Q&A M3."),
         ],
         font_size=9.95,
@@ -1548,7 +1548,7 @@ def build_poster(
             ),
             (
                 f"5-Fold CV (|Q| = {fmt_int_vi(lbl['manual_positive_entries'])}) & Stress-Test",
-                f"Khi suy giảm `.bbl` trên tập Test (`S2`/`S3`), LightGBM (A3) dẫn đầu toàn diện (`S2: {fmt_dec_vi(s2_best['mrr_at_5'], 4)}`, `S3: {fmt_dec_vi(s3_best_pos, 4)}` tăng `A1→A3`). Trên 5-Fold CV, LightGBM vượt trội `S2` ({fmt_dec_vi(cv_s2_lgb, 4)}), còn tại `S3` khuyết tiêu đề, các khoảng CI 95% giao nhau ({fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_low'], 3)}–{fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_high'], 3)}) và A3 đạt `Recall@5` cao nhất ({fmt_dec_vi(cv_s3_a3['recall_at_5_mean']*100, 2)}%; RF/A2 nhỉnh nhẹ MRR@5 {fmt_dec_vi(cv_s3_rf, 4)}/{fmt_dec_vi(cv_s3_a2['mrr_at_5_mean'], 4)}).",
+                f"Khi suy giảm `.bbl` trên tập Test (`S2`/`S3`), LightGBM (A3) dẫn đầu toàn diện (`S2: {fmt_dec_vi(s2_best['mrr_at_5'], 4)}`, `S3: {fmt_dec_vi(s3_best_pos, 4)}` tăng `A1→A3`). Trên 5-Fold CV, LightGBM vượt trội `S2` ({fmt_dec_vi(cv_s2_lgb, 4)}), còn tại `S3` khuyết tiêu đề, các khoảng CI 95% giao nhau ({fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_low'], 3)}–{fmt_dec_vi(cv_s3_a3['mrr_at_5_ci95']['ci95_high'], 3)}) và A3 & RF đồng dẫn đầu `Recall@5` ({fmt_dec_vi(cv_s3_a3['recall_at_5_mean']*100, 2)}%); RF/A2 nhỉnh nhẹ MRR@5 {fmt_dec_vi(cv_s3_rf, 4)}/{fmt_dec_vi(cv_s3_a2['mrr_at_5_mean'], 4)}.",
             ),
         ],
         font_size=9.15,
@@ -1571,7 +1571,7 @@ def build_poster(
         slide, rx, 17.28, cw, 2.30,
         [
             ("Phạm vi phủ arXiv và quy ước |Q|", f"Trong {fmt_int_vi(best_test['n_entries'])} mục Test có {fmt_int_vi(n_test_null)} mục ({fmt_dec_vi(null_pct, 2)}%) ngoài arXiv mang nhãn `null`, được giữ trong `predictions` (Q&A STT 8) nhưng loại khỏi |Q| (STT 4); 25 bài `Q ≥ 20` kiểm duyệt tay bảo toàn nhiễu `.bbl`."),
-            ("Phân tích lỗi còn lại", f"LightGBM chỉ xếp hạng #2 ở {n_test_miss}/{fmt_int_vi(best_test['n_positive_entries'])} ca ({fmt_dec_vi(miss_pct, 2)}%): {miss_desc} trong `{miss_paper}` (`Recall@5 = 100%`) do đối thủ cùng năm/tác giả chia sẻ ngữ cảnh cây tương đồng; kết hợp điểm Test và `S2/S3`, LightGBM được chọn xuất bảng."),
+            ("Phân tích lỗi còn lại", f"LightGBM chỉ xếp hạng #2 ở {n_test_miss}/{fmt_int_vi(best_test['n_positive_entries'])} ca ({fmt_dec_vi(miss_pct, 2)}%): {miss_desc} trong `{miss_paper}` `(Recall@5 = 100%)` do đối thủ cùng nhóm tác giả (2023) chia sẻ ngữ cảnh cây tương đồng; kết hợp điểm Test và `S2/S3`, LightGBM được chọn xuất bảng."),
             ("Giới hạn và tính tái lập", "Ghi nhận 11 bản chờ ở M1 (99,97% xác minh) và quy ước M2 (`kind='paragraph'` dùng chung, khử trùng theo `(kind, content)`). Pipeline dùng 100% học máy cổ điển, tích hợp `pytest` + `compileall` trên CI, Jupyter Book (`--all`, `-W`) và dữ liệu HF."),
         ],
         font_size=9.50,

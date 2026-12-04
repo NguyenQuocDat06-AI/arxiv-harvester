@@ -15,4 +15,4 @@ Thư mục này lưu tập ground truth đã rà soát cho `25` bài báo ngẫu
 
 - [`manual_labels_reviewed.jsonl`](manual_labels_reviewed.jsonl): tệp đầu vào chính cho lệnh `arxiv-matcher ... --manual-labels labels/manual_labels_reviewed.jsonl`. Mỗi dòng là một JSON object gồm:
   - `arxiv_id`, `member_id`, `citation_key`, `groundtruth_arxiv_id` (null nếu ngoài arXiv), `match_reason`, `confidence`, `machine_guess`, `changed_from_auto`, `bib_title`, `bib_authors`, `bib_year`, `ref_title`, `ref_authors`, `ref_year`, `audit_note`.
-- [`manual_review_sheet.csv`](manual_review_sheet.csv): bảng đối chiếu 25 bài kèm cột `member_signoff` để từng thành viên kiểm tra lại 5 bài thuộc dải mã phụ trách trước buổi bảo vệ Poster.
+- [`manual_review_sheet.csv`](manual_review_sheet.csv): bảng đối chiếu 25 bài kèm cột `member_signoff` đã được cả 5 thành viên rà soát và ký xác nhận đầy đủ cho 5 bài thuộc dải mã phụ trách (`1.903/1.903` dòng vào ngày `2026-12-04`).

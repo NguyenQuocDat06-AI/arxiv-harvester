@@ -984,7 +984,7 @@ def _make_nb(cells):
 
 # ==================== NỘI DUNG 13 CHƯƠNG NOTEBOOK HỌC THUẬT TỐI GIẢN ====================
 
-def chapter_builders():
+def chapter_builders(summary: dict | None = None):
     def m1_overview():
         return [
             md("""
@@ -1930,6 +1930,9 @@ def chapter_builders():
         ]
 
     def ch07():
+        m2_sum = (summary or {}).get("m2") or {}
+        unresolved_cites_txt = vn_int(m2_sum.get("unresolved_cites", 40179))
+        bib_conflicts_txt = vn_int(m2_sum.get("bibliography_conflicts", 64021))
         return [
             md(r"""
             # 2.2. Chuẩn hóa văn bản, ký hiệu toán học và khử trùng xuyên phiên bản
@@ -2107,10 +2110,10 @@ def chapter_builders():
             plt.tight_layout()
             plt.show()
             """),
-            md("""
-            ```{note}
+            md(f"""
+            ```{{note}}
             **Ghi nhận các trường hợp biên trong quá trình hợp nhất:**
-            Trên toàn tập 25.000 bài báo có 1.206 phiên bản (1.026 phiên bản lỗi cú pháp và 180 phiên bản thiếu nguồn từ M1) được tách riêng vào bộ đếm `versions_with_unmeasured_counts` để không làm sai lệch mẫu số trước và sau khử trùng. Hệ thống cũng ghi nhận 75.595 khóa trích dẫn không có mục tương ứng trong tệp tài liệu tham khảo của tác giả và 69.929 trường hợp khác biệt giá trị trường giữa các phiên bản (ưu tiên giữ giá trị xuất hiện ở phiên bản sớm nhất kèm nhật ký đối soát).
+            Trên toàn tập 25.000 bài báo có 1.206 phiên bản (1.026 phiên bản lỗi cú pháp và 180 phiên bản thiếu nguồn từ M1) được tách riêng vào bộ đếm `versions_with_unmeasured_counts` để không làm sai lệch mẫu số trước và sau khử trùng. Hệ thống cũng ghi nhận {unresolved_cites_txt} khóa trích dẫn không có mục tương ứng trong tệp tài liệu tham khảo của tác giả và {bib_conflicts_txt} trường hợp khác biệt giá trị trường giữa các phiên bản (ưu tiên giữ giá trị xuất hiện ở phiên bản sớm nhất kèm nhật ký đối soát).
             ```
             """),
             ref_cell("M2", ("src/parser/normalize.py", "src/parser/bibliography.py", "src/parser/deduplicate.py", "src/parser/statistics.py")),
@@ -2331,7 +2334,7 @@ def chapter_builders():
 
             ```{note}
             **Ứng dụng trực tiếp đầu ra M1 - M2 vào Milestone 3 và kho dữ liệu 6 bảng trên Hugging Face:**
-            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,55% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài ngẫu nhiên đồng đều thỏa `Q >= 20` gồm 1.903 mục với 1.044 cặp khớp trong `labels/manual_labels_reviewed.jsonl` và 2.997 bài tự động gồm 162.424 mục, tổng cộng 164.327 dòng trong bảng `predictions` từ 6,27M cặp ứng viên) giúp cả LightGBM Ranker và Logistic Regression dẫn đầu với MRR@5 = 0,9974 trên tập Test cố định 10 bài (`|Q| = 194/577`, `CI95 [0,9953; 1,0000]`, Recall@1 = 99,48%, Recall@5 = 100%; vượt Heuristic Baseline 0,9356 tới +0,0619 và Random Forest 0,9871; quy đổi toàn 577 dòng bằng 0,3354). Trên stress-test suy giảm `.bbl` tập Test (`S2: 0,9974`, `S3: 0,9974`) và 5-Fold Manual CV kịch bản S2 (`0,9968 ± 0,0024`), LightGBM (A3, 25 biến) đạt độ bền ổn định nhất; riêng kịch bản S3 ẩn hoàn toàn tiêu đề trên 5-Fold CV (`|Q| = 1.044`), các khoảng CI 95% giao nhau (`0,9645–0,9888`) với A3 đạt `Recall@5` cao nhất (`99,84%`, tăng dần `A1 99,43% → A2 99,62% → A3 99,84%`), còn RF (`0,9812`) và A2 (`0,9813`) nhỉnh nhẹ ở điểm trung bình MRR@5 so với A3 (`0,9793`).
+            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,55% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài ngẫu nhiên đồng đều thỏa `Q >= 20` gồm 1.903 mục với 1.044 cặp khớp trong `labels/manual_labels_reviewed.jsonl` và 2.997 bài tự động gồm 162.424 mục, tổng cộng 164.327 dòng trong bảng `predictions` từ 6,27M cặp ứng viên) giúp cả LightGBM Ranker và Logistic Regression dẫn đầu với MRR@5 = 0,9974 trên tập Test cố định 10 bài (`|Q| = 194/577`, `CI95 [0,9953; 1,0000]`, Recall@1 = 99,48%, Recall@5 = 100%; vượt Heuristic Baseline 0,9356 tới +0,0619 và Random Forest 0,9871; quy đổi toàn 577 dòng bằng 0,3354). Trên stress-test suy giảm `.bbl` tập Test (`S2: 0,9974`, `S3: 0,9974`) và 5-Fold Manual CV kịch bản S2 (`0,9968 ± 0,0024`), LightGBM (A3, 25 biến) đạt độ bền ổn định nhất; riêng kịch bản S3 ẩn hoàn toàn tiêu đề trên 5-Fold CV (`|Q| = 1.044`), các khoảng CI 95% giao nhau (`0,9645–0,9888`) với A3 đạt Recall@5 đồng hạng nhất cùng Random Forest (99,84%, tăng dần A1 99,43% → A2 99,62% → A3 99,84%), còn RF (`0,9812`) và A2 (`0,9813`) nhỉnh nhẹ ở điểm trung bình MRR@5 so với A3 (`0,9793`).
             - **Bộ dữ liệu 6 bảng Parquet trên Hugging Face (38 phân mảnh, 39.361.068 dòng, 3,92 GiB)**: Xuất bản tại [nquocdat06/arxiv-harvester-data](https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data) (và 5 gói cá nhân theo thành viên). Như đã đối chiếu tại Bảng 8.4, việc gộp 75.000 tệp Parquet nhỏ của M2 (3,89 GiB thuần; 3,93 GiB nếu tính cả 3 tệp JSON quản trị trong thư mục `parsed/`) thành 35 phân mảnh lớn nén Snappy giúp giảm 55,33 MiB chi phí lưu trữ, nên trọn bộ 6 bảng (`papers`, `references`, `elements`, `hierarchy`, `bibtex`, `predictions` 5,56 MiB) có tổng dung lượng 3,92 GiB (4.209.114.060 byte).
             - **Mã nguồn và notebook phân tích M3**: Xem tại [NguyenQuocDat06-AI/arxiv-harvester](https://github.com/NguyenQuocDat06-AI/arxiv-harvester) và [`docs/09_m3_feature_eda_and_matching.ipynb`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/docs/09_m3_feature_eda_and_matching.ipynb).
             ```
@@ -2452,7 +2455,7 @@ def chapter_builders():
                 ("M1", "Đo đầy đủ 7 chỉ số hiệu năng trình thu thập trên Colab CPU", "Đạt đủ 7/7 chỉ số bắt buộc", "Trung bình 8,06s/bài (4 phiên đầy đủ) và 8,35s/bài (đủ 25.000 bài); Peak RSS 1.227,73 MiB"),
                 ("M2", "Gom tệp đa nguồn và phân giải nhiều tệp gốc biên dịch", "Xác định thêm 1.706 bản đa tệp nhờ đối sánh tiêu đề", "26 phiên bản thiếu \\documentclass; 271 phiên bản chứa biến macro trong đường dẫn \\input"),
                 ("M2", "Xây dựng cây phân cấp (sentence, formula, figure, list)", "97,34% phiên bản có TeX dựng được cây hợp lệ (13 loại kind)", "791 phiên bản (9.087 lượt cảnh báo) đặt \\item trong môi trường tự định nghĩa được giữ ở mức partial"),
-                ("M2", "Quy ước thiết kế nút paragraph và khử trùng trong phiên bản", "Giữ nguyên schema 5 bảng 3,84 GiB đã phát hành", "Giới hạn đã kiểm chứng: (1) tiêu đề \\paragraph{} dùng chung kind='paragraph' với đoạn văn thường; (2) khử trùng theo (kind, content) dùng chung một element_id cho các đoạn trùng hệt nhau trong cùng phiên bản và không tách cột sibling_order trong hierarchy"),
+                ("M2", "Quy ước thiết kế nút paragraph và khử trùng trong phiên bản", "Giữ nguyên schema 3 bảng M2 3,84 GiB (5 bảng M1+M2 là 3,91 GiB)", "Giới hạn đã kiểm chứng: (1) tiêu đề \\paragraph{} dùng chung kind='paragraph' với đoạn văn thường; (2) khử trùng theo (kind, content) dùng chung một element_id cho các đoạn trùng hệt nhau trong cùng phiên bản và không tách cột sibling_order trong hierarchy"),
                 ("M2", "Chuẩn hóa LaTeX/toán học và khử trùng hai tầng", f"Elements -{fmt_pct(m2['deduplication']['elements']['reduction_rate'], 2, True)}; BibTeX -{fmt_pct(m2['deduplication']['bibtex']['reduction_rate'], 2, True)}", "Giảm 46,95% elements và 50,41% bibtex trên nhóm bài đa phiên bản; giữ .bbl và đồng bộ khóa \\cite{}"),
                 ("M2", "Kiểm chuẩn 5 bảng ngoài bộ nhớ bằng chỉ mục SQLite", "structural_valid = True (0 lỗi)", f"Elements {fmt_int(m2['rows']['elements'])}; Hierarchy {fmt_int(m2['rows']['hierarchy'])}; BibTeX {fmt_int(m2['rows']['bibtex'])}"),
                 ("M2", "Đo hiệu năng 5 phiên độc lập trên Google Colab CPU-only", "Đạt 5/5 phiên chạy mới (reused = 0)", f"Tổng {fmt_num(bench['totals']['total_profiler_sec'], 2)}s ({fmt_num(bench['totals']['avg_sec_per_unique_publication'], 4)}s/bài); Peak RSS {fmt_num(bench['totals']['max_session_peak_rss_mib'], 2)} MiB"),
@@ -2841,7 +2844,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
         assert forbidden not in summary_json_str, f"Leak check failed on {forbidden!r}"
     (output / "report_summary.json").write_text(summary_json_str, encoding="utf-8")
 
-    for name, builder in chapter_builders():
+    for name, builder in chapter_builders(summary):
         nbformat.write(_make_nb(builder()), output / "chapters" / f"{name}.ipynb")
 
     # Chương 11: Tài liệu tham khảo chuẩn APA 7th Edition
