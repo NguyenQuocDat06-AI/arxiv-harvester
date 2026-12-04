@@ -253,12 +253,12 @@ def demo_code(text: str):
 def ref_cell(stage: str, files: tuple[str, ...]):
     lines: list[str] = []
     if "M1" in stage:
-        lines.append(f"- [Đặc tả chính thức Milestone 1 - Data Crawling]({M1_STMT}).")
+        lines.append(f"- [Đặc tả chính thức Milestone 1: Thu thập dữ liệu]({M1_STMT}).")
     if "M2" in stage:
-        lines.append(f"- [Đặc tả chính thức Milestone 2 - Hierarchical Parsing and Standardization]({M2_STMT}).")
+        lines.append(f"- [Đặc tả chính thức Milestone 2: Phân tích cấu trúc phân cấp và chuẩn hóa]({M2_STMT}).")
     lines.extend([
-        "- [arXiv API User's Manual](https://info.arxiv.org/help/api/user-manual.html), [API Terms of Use](https://info.arxiv.org/help/api/tou.html) và [OAI-PMH Cutover (`oaipmh.arxiv.org`)](https://info.arxiv.org/help/oa/index.html).",
-        "- [Semantic Scholar Academic Graph API](https://api.semanticscholar.org/api-docs/graph).",
+        "- [Tài liệu hướng dẫn arXiv API](https://info.arxiv.org/help/api/user-manual.html), [Điều khoản sử dụng arXiv API](https://info.arxiv.org/help/api/tou.html) và [chuyển đổi cổng OAI-PMH (`oaipmh.arxiv.org`)](https://info.arxiv.org/help/oa/index.html).",
+        "- [Tài liệu Semantic Scholar Academic Graph API](https://api.semanticscholar.org/api-docs/graph).",
         *[f"- Mã nguồn triển khai: [`{f}`]({SOURCE_REPO}/blob/main/{f})." for f in files],
     ])
     return md("## Tài liệu và mã nguồn đối chiếu\n\n" + "\n".join(lines))
@@ -596,7 +596,7 @@ def build_report_summary(workspace: Path) -> dict:
 
     m1_performance_summary = {
         "environment": {
-            "platform": "Linux x86_64 (Google Colab CPU Standard)",
+            "platform": "Linux x86_64 (Google Colab tiêu chuẩn chỉ dùng CPU)",
             "python_version": str(tri_resume_st["environment"]["python_version"]),
             "is_google_colab": True,
             "cpu_only": True,
@@ -651,14 +651,14 @@ def build_report_summary(workspace: Path) -> dict:
         emp = row["empty_versions"]
         err = row["error_versions"]
         if emp == exp:
-            tiers["Mọi phiên bản đều không có TeX (PDF-only)"] += 1
-            parsed_cov_bins["Không có TeX (chỉ empty)"] += 1
+            tiers["Mọi phiên bản đều không có TeX (chỉ có PDF)"] += 1
+            parsed_cov_bins["Không có TeX (trống)"] += 1
         elif err > 0:
             tiers["Có ít nhất 1 phiên bản lỗi hoặc thiếu nguồn"] += 1
         elif part > 0:
             tiers["Dựng đủ cây (không lỗi, có bán phần)"] += 1
         elif succ + emp == exp:
-            tiers["Hoàn tất sạch (mọi phiên bản success/empty)"] += 1
+            tiers["Hoàn tất sạch (mọi phiên bản thành công hoặc không có TeX)"] += 1
         else:
             tiers["Khác"] += 1
 
@@ -698,11 +698,11 @@ def build_report_summary(workspace: Path) -> dict:
             if "bibliograph" in msg:
                 cats.add("Tệp tài liệu tham khảo thiếu, lỗi đọc hoặc trùng khóa")
             elif "missing include" in msg:
-                cats.add("Tệp include thiếu hoặc tên tệp có dấu chấm phụ")
+                cats.add("Tệp chèn thêm bị thiếu hoặc tên tệp có dấu chấm phụ")
             elif "compilation root" in msg:
                 cats.add("Tệp gốc biên dịch mơ hồ hoặc thiếu documentclass")
             elif "include" in msg:
-                cats.add("Lệnh include chứa macro động")
+                cats.add("Lệnh chèn thêm chứa lệnh tự định nghĩa động")
             elif "item" in msg or "environment" in msg:
                 cats.add("Lệnh item hoặc môi trường TeX tùy biến")
             else:
@@ -836,10 +836,10 @@ def build_report_summary(workspace: Path) -> dict:
             "tier": "1. Tổng 75.000 tệp Parquet thuần của 5 phiên M2 (elements, hierarchy, bibtex)",
             "bytes": sum_member_pq_bytes,
             "gib": round(sum_member_pq_bytes / 1024**3, 4),
-            "note": "Tổng final_output_bytes thuần của 5 thành viên (25.000 bài nhân 3 tệp Parquet).",
+            "note": "Tổng dung lượng đầu ra thuần (final_output_bytes) của 5 thành viên (25.000 bài nhân 3 tệp Parquet).",
         },
         {
-            "tier": "2. Thư mục parsed/ hợp nhất toàn nhóm trên Colab (totals.final_output_bytes)",
+            "tier": "2. Thư mục parsed/ hợp nhất toàn nhóm trên Colab (tổng dung lượng đầu ra)",
             "bytes": int(bm["final_output_bytes"]),
             "gib": round(bm["final_output_bytes"] / 1024**3, 4),
             "note": "Cộng thêm 35.584.032 byte của 3 tệp quản trị (manifest.json, stats.json, project_validation.json).",
@@ -848,7 +848,7 @@ def build_report_summary(workspace: Path) -> dict:
             "tier": "3. Ba bảng M2 sau khi gộp thành 35 phân mảnh chuẩn Hugging Face (16 + 16 + 3)",
             "bytes": hf_m2_3tables_bytes,
             "gib": round(hf_m2_3tables_bytes / 1024**3, 4),
-            "note": "Loại bỏ 74.965 Parquet footer nhỏ lẻ và tăng hiệu quả nén Snappy (giảm 55,33 MiB).",
+            "note": "Loại bỏ 74.965 phần đuôi tệp Parquet nhỏ lẻ và tăng hiệu quả nén Snappy (giảm 55,33 MiB).",
         },
         {
             "tier": "4. Trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (38 phân mảnh)",
@@ -862,7 +862,7 @@ def build_report_summary(workspace: Path) -> dict:
             ),
         },
         {
-            "tier": "5. Đỉnh đĩa không gian làm việc tạm thời lúc chạy M2 trên Colab CPU (phiên TUAN)",
+            "tier": "5. Đĩa đỉnh không gian làm việc tạm thời lúc chạy M2 trên Google Colab chỉ dùng CPU (phiên TUAN)",
             "bytes": int(bm["max_session_peak_disk_bytes"]),
             "gib": round(bm["max_session_peak_disk_bytes"] / 1024**3, 4),
             "note": "Gồm Parquet, working/*.json và chỉ mục tạm SQLite ngoài bộ nhớ (~2,80 GiB, tự xóa sau kiểm chuẩn).",
@@ -899,7 +899,7 @@ def build_report_summary(workspace: Path) -> dict:
             "member_assigned": 5000,
             "members": 5,
             "archives_used": 1713,
-            "selection": "Toàn bộ dải 25.000 bài của 5 thành viên (DAT, TUAN, TAN, TRI, TRIET); phân vùng TRI đã chạy bù --resume trên Google Colab CPU-only từ 4.425 lên đủ 5.000 bài trước khi bước sang M2.",
+            "selection": "Toàn bộ dải 25.000 bài của 5 thành viên (DAT, TUAN, TAN, TRI, TRIET); phân vùng TRI đã chạy bù --resume trên Google Colab chỉ dùng CPU từ 4.425 lên đủ 5.000 bài trước khi bước sang M2.",
         },
         "m1": m1_section,
         "m2": {
@@ -947,7 +947,7 @@ def build_report_summary(workspace: Path) -> dict:
         },
         "m2_benchmark": {
             "environment": {
-                "platform": "Linux x86_64 (Google Colab CPU Standard)",
+                "platform": "Linux x86_64 (Google Colab tiêu chuẩn chỉ dùng CPU)",
                 "python_version": "3.13.18",
                 "is_google_colab": True,
                 "cpu_only": True,
@@ -997,8 +997,8 @@ def chapter_builders(summary: dict | None = None):
             - **Cấp phiên bản (`(paper, version)`)**: tải gói nguồn `/src/<id>vN`, lọc bỏ các tệp hình ảnh/nhị phân ngay trên luồng giải nén và kiểm toán độc lập toàn bộ lịch sử phiên bản từ v1 đến vN.
 
             ```{note}
-            **Hoàn tất 100% dải bài báo trên Google Colab CPU-only trước khi phân tích sang Milestone 2:**
-            Ở lượt chạy đầu, phân vùng của thành viên TRI (24120470) dừng ở mức 4.425/5.000 bài báo do chạm giới hạn thời gian 11,5 giờ của phiên máy ảo. Nhóm đã thực thi phiên chạy tiếp nối (`--resume`) trên Google Colab CPU-only để thu thập đủ 575 bài còn lại cùng 69 bài chờ xử lý, hoàn tất 5.000/5.000 bài và xác minh 8.338/8.338 phiên bản nguồn trước khi hợp nhất toàn nhóm.
+            **Hoàn tất 100% dải bài báo trên Google Colab chỉ dùng CPU trước khi phân tích sang Milestone 2:**
+            Ở lượt chạy đầu, phân vùng của thành viên TRI (24120470) dừng ở mức 4.425/5.000 bài báo do chạm giới hạn thời gian 11,5 giờ của phiên máy ảo. Nhóm đã thực thi phiên chạy tiếp nối (`--resume`) trên Google Colab chỉ dùng CPU để thu thập đủ 575 bài còn lại cùng 69 bài chờ xử lý, hoàn tất 5.000/5.000 bài và xác minh 8.338/8.338 phiên bản nguồn trước khi hợp nhất toàn nhóm.
             ```
             """),
             plot_cell(COMMON_CELL),
@@ -1018,8 +1018,8 @@ def chapter_builders(summary: dict | None = None):
                 ("Tổng số bài báo được phân công (5 thành viên)", scope["group_assigned"], "bài báo"),
                 ("Số bài báo hợp nhất duy nhất (không trùng chéo)", scope["papers"], "bài báo"),
                 ("Tổng số phiên bản ghi nhận (v1 đến vN)", scope["versions"], "phiên bản"),
-                ("Số gói sao lưu gia tăng có kiểm tra mã băm SHA-256", scope["archives_used"], "gói archive"),
-                ("Tổng số dòng trích dẫn tầng vận hành (working)", m1["working_reference_rows"], "cạnh trích dẫn"),
+                ("Số gói sao lưu gia tăng có kiểm tra mã băm SHA-256", scope["archives_used"], "gói sao lưu"),
+                ("Tổng số dòng trích dẫn tầng trung gian (working)", m1["working_reference_rows"], "cạnh trích dẫn"),
                 ("Số cạnh trích dẫn có đích arXiv (bảng references chuẩn)", m1["arxiv_reference_rows"], "cạnh trích dẫn"),
             ], columns=["Chỉ tiêu tổng hợp", "Số lượng", "Đơn vị"])
             display(style_table(df_m1_1, caption="Bảng M1.1. Quy mô kho dữ liệu hợp nhất của 5 thành viên sau khử trùng.", int_cols=["Số lượng"]))
@@ -1071,7 +1071,7 @@ def chapter_builders(summary: dict | None = None):
             ax2.set_xscale("symlog", linthresh=50)
             ax2.set_xlim(0, 80000)
             ax2.grid(axis="x")
-            ax2.set_xlabel("Số bài báo (thang symlog)")
+            ax2.set_xlabel("Số bài báo (thang logarit đối xứng)")
             ax2.set_title("Hình M1.1b. Phân loại nguồn theo bài báo")
             for i, v in enumerate(ssb.values):
                 ax2.text(float(v) * 1.15 + 2, i, fmt_int(v), va="center", fontsize=8.0)
@@ -1108,7 +1108,7 @@ def chapter_builders(summary: dict | None = None):
 
             ## 1. Giao thức truy vấn Atom XML và OAI-PMH
 
-            1. **Truy vấn theo lô `id_list` qua Atom XML (`export.arxiv.org/api/query`)**: Module `discovery.py` sử dụng `requests.Session` truy vấn theo dải mã chỉ định từ 50 đến 100 mã mỗi lượt (vừa giảm số lần gọi API so với từng bài đơn lẻ, vừa tránh tràn độ dài URL GET và nghẽn chỉ mục tìm kiếm khi dùng `max_results` lớn), giữ thời gian nghỉ tối thiểu 3,0 giây cho mọi lượt arXiv kể cả trong `source_downloader.py`, đồng thời kiểm tra các bản ghi lỗi trong luồng XML và đọc hậu tố phiên bản mới nhất (`vN`) để sinh đầy đủ danh sách các phiên bản từ v1 đến vN cho từng bài báo.
+            1. **Truy vấn theo lô `id_list` qua Atom XML (`export.arxiv.org/api/query`)**: Mô-đun `discovery.py` sử dụng `requests.Session` truy vấn theo dải mã chỉ định từ 50 đến 100 mã mỗi lượt (vừa giảm số lần gọi API so với từng bài đơn lẻ, vừa tránh tràn độ dài URL GET và nghẽn chỉ mục tìm kiếm khi dùng `max_results` lớn), giữ thời gian nghỉ tối thiểu 3,0 giây cho mọi lượt arXiv kể cả trong `source_downloader.py`, đồng thời kiểm tra các bản ghi lỗi trong luồng XML và đọc hậu tố phiên bản mới nhất (`vN`) để sinh đầy đủ danh sách các phiên bản từ v1 đến vN cho từng bài báo.
             2. **Tìm kiếm nhị phân biên tháng và đối soát qua `oaipmh.arxiv.org`**: Hai phân vùng thành viên nằm vắt qua ranh giới tháng (từ tháng 12/2024 sang 01/2025 của DAT và từ tháng 06/2024 sang 07/2024 của TRI). Hàm `id_range.py:find_last_id_of_month` dùng tìm kiếm nhị phân xác định mã số cuối cùng của tháng và gọi `discovery.py:confirm_missing_id` tới địa chỉ OAI-PMH mới `https://oaipmh.arxiv.org/oai` (`metadataPrefix=arXivRaw`, áp dụng từ đợt nâng cấp hạ tầng tháng 03/2025 của arXiv) nhằm phân biệt rõ mã `idDoesNotExist` với lỗi mạng tạm thời, đồng thời đối chiếu ngày nộp từng phiên bản trong `version_history.py`.
 
             ## 2. Phân bố số phiên bản và tỷ lệ khuyết trường thông tin
@@ -1156,7 +1156,7 @@ def chapter_builders(summary: dict | None = None):
             ins.set_xticks(tx)
             ins.set_xticklabels([str(int(v)) for v in tail["Số phiên bản / bài"]])
             ins.set_yscale("log")
-            ins.set_title("Nhóm từ 5 đến 17 phiên bản (thang log)", fontsize=8.2)
+            ins.set_title("Nhóm từ 5 đến 17 phiên bản (thang logarit)", fontsize=8.2)
             ins.tick_params(labelsize=7.5)
             for i_t, v_t in enumerate(tail["Số bài báo"]):
                 ins.text(i_t, float(v_t) * 1.18, str(int(v_t)), ha="center", fontsize=7.1)
@@ -1168,13 +1168,13 @@ def chapter_builders(summary: dict | None = None):
             plot_cell(r"""
             miss_m1 = pd.Series(m1["metadata_missing_fraction"])
             df_meta = pd.DataFrame({
-                "Trường metadata": [str(k) for k in miss_m1.index],
+                "Trường siêu dữ liệu": [str(k) for k in miss_m1.index],
                 "Tỷ lệ có giá trị (%)": (1.0 - miss_m1.values) * 100.0,
                 "Tỷ lệ khuyết (%)": miss_m1.values * 100.0,
             })
             display(style_table(
                 df_meta,
-                caption="Bảng 1.2. Tỷ lệ đầy đủ của các trường metadata cấp bài báo trên 25.000 bài.",
+                caption="Bảng 1.2. Tỷ lệ đầy đủ của các trường siêu dữ liệu cấp bài báo trên 25.000 bài.",
                 pct_cols=["Tỷ lệ có giá trị (%)", "Tỷ lệ khuyết (%)"],
             ))
 
@@ -1183,13 +1183,13 @@ def chapter_builders(summary: dict | None = None):
             v_ok = df_meta["Tỷ lệ có giá trị (%)"].to_numpy(dtype=float)
             v_na = df_meta["Tỷ lệ khuyết (%)"].to_numpy(dtype=float)
             ax.barh(y, v_ok, color=BOOK_PALETTE["navy"], height=0.50, label="Có giá trị (%)")
-            ax.barh(y, v_na, left=v_ok, color="#E2E8F0", edgecolor="#94A3B8", height=0.50, label="Khuyết trên Atom feed (%)")
+            ax.barh(y, v_na, left=v_ok, color="#E2E8F0", edgecolor="#94A3B8", height=0.50, label="Khuyết trên luồng Atom XML (%)")
             ax.set_yticks(y)
-            ax.set_yticklabels([str(v) for v in df_meta["Trường metadata"]])
+            ax.set_yticklabels([str(v) for v in df_meta["Trường siêu dữ liệu"]])
             ax.invert_yaxis()
             ax.set_xlim(0, 100)
             ax.set_xlabel("Tỷ lệ (%)")
-            ax.set_title("Hình 1.2. Độ đầy đủ các trường thông tin cấp bài báo (giai đoạn 06/2024 - 02/2025)")
+            ax.set_title("Hình 1.2. Độ đầy đủ các trường thông tin cấp bài báo (giai đoạn 06/2024 đến 02/2025)")
             ax.legend(loc="lower right", frameon=True, fontsize=8.2)
             for idx_m, row_m in enumerate(df_meta.to_dict("records")):
                 full_v = row_m["Tỷ lệ có giá trị (%)"]
@@ -1258,7 +1258,7 @@ def chapter_builders(summary: dict | None = None):
                 ("Tổng dung lượng toàn kho 25.000 bài trước khi lọc", f"{fmt_int(tot_before_b)} byte", f"{fmt_num(tot_before_b/1024**3, 2)} GiB ({fmt_num(tot_before_b/1e9, 2)} GB)"),
                 ("Tổng dung lượng toàn kho 25.000 bài sau khi lọc", f"{fmt_int(tot_after_b)} byte", f"{fmt_num(tot_after_b/1024**3, 2)} GiB ({fmt_num(tot_after_b/1e9, 2)} GB)"),
                 ("Dung lượng tệp nhị phân loại bỏ được (tỷ lệ giảm)", f"{fmt_int(saved_b)} byte", f"{fmt_num(saved_b/1024**3, 2)} GiB (-{fmt_pct(m1['source_reduction'], 2, True)})"),
-            ], columns=["Chỉ tiêu dung lượng mã nguồn", "Giá trị đo (Bytes)", "Quy đổi (MiB / GiB)"])
+            ], columns=["Chỉ tiêu dung lượng mã nguồn", "Giá trị đo (byte)", "Quy đổi (MiB / GiB)"])
             display(style_table(df_size, caption="Bảng 2.2. Kích thước trung bình bài báo tính bằng byte và tổng dung lượng trước/sau khi lọc bỏ hình ảnh."))
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 3.8), gridspec_kw={"width_ratios": [1.25, 1.0]})
@@ -1270,7 +1270,7 @@ def chapter_builders(summary: dict | None = None):
             ax1.set_xscale("symlog", linthresh=30)
             ax1.set_xlim(0, 120000)
             ax1.grid(axis="x")
-            ax1.set_xlabel("Số phiên bản (thang symlog)")
+            ax1.set_xlabel("Số phiên bản (thang logarit đối xứng)")
             ax1.set_title("Hình 2.1a. Kiểm toán 41.498 phiên bản nguồn")
             for i_a, r_a in enumerate(df_aud.to_dict("records")):
                 ax1.text(float(r_a["Số phiên bản"]) * 1.16 + 2, i_a, f"{fmt_int(r_a['Số phiên bản'])} ({fmt_pct(r_a['Tỷ lệ (%)'])})",
@@ -1318,7 +1318,7 @@ def chapter_builders(summary: dict | None = None):
             df_ref_kpi = pd.DataFrame([
                 ("Bài báo có kết quả S2 xác minh hoàn chỉnh (success và empty)", f"{fmt_int(m1['verified_reference_papers'])} / 25.000", fmt_pct(m1["verified_reference_papers"] / scope["papers"], 2, True)),
                 ("Bài báo có dữ liệu tham khảo hợp lệ (gồm cả partial và bib_fallback)", f"{fmt_int(m1['verified_reference_papers'] + m1['reference_status'].get('partial', 0) + m1['reference_status'].get('bib_fallback', 0))} / 25.000", fmt_pct((m1["verified_reference_papers"] + 93 + 14) / scope["papers"], 2, True)),
-                ("Số trích dẫn trung bình mỗi bài đã xác minh (tầng working)", f"{fmt_num(m1['mean_references_verified_papers'], 2)} trích dẫn/bài", f"Tổng {fmt_int(m1['working_reference_rows'])} dòng (0 mồ côi)"),
+                ("Số trích dẫn trung bình mỗi bài đã xác minh (tầng trung gian)", f"{fmt_num(m1['mean_references_verified_papers'], 2)} trích dẫn/bài", f"Tổng {fmt_int(m1['working_reference_rows'])} dòng (0 mồ côi)"),
                 ("Số trích dẫn có đích arXiv trung bình mỗi bài (bảng references)", f"{fmt_num(m1['arxiv_reference_rows'] / scope['papers'], 2)} cạnh arXiv/bài", f"{fmt_int(m1['arxiv_reference_rows'])} cạnh ({fmt_pct(m1['arxiv_reference_rows']/m1['working_reference_rows'], 2, True)})"),
             ], columns=["Chỉ tiêu trích dẫn M1", "Kết quả đo", "Tỷ lệ / Quy mô"])
             display(style_table(df_ref_kpi, caption="Bảng 3.1. Độ phủ và số lượng tài liệu tham khảo trung bình trên 25.000 bài báo."))
@@ -1348,7 +1348,7 @@ def chapter_builders(summary: dict | None = None):
 
             miss_r = pd.Series(m1["references_missing_fraction"])
             df_miss_r = pd.DataFrame({
-                "Trường dữ liệu (working references)": [str(k) for k in miss_r.index],
+                "Trường dữ liệu (tầng trung gian)": [str(k) for k in miss_r.index],
                 "Có dữ liệu (%)": (1.0 - miss_r.values) * 100.0,
                 "Khuyết (%)": miss_r.values * 100.0,
             })
@@ -1367,7 +1367,7 @@ def chapter_builders(summary: dict | None = None):
             ax1.set_xscale("symlog", linthresh=30)
             ax1.set_xlim(0, 80000)
             ax1.grid(axis="x")
-            ax1.set_xlabel("Số bài báo (thang symlog)")
+            ax1.set_xlabel("Số bài báo (thang logarit đối xứng)")
             ax1.set_title("Hình 3.1a. Trạng thái S2 theo bài báo")
             for i_r, v_r in enumerate(df_rs["Số bài báo"]):
                 ax1.text(float(v_r) * 1.16 + 1.5, i_r, fmt_int(v_r), va="center", fontsize=8.0)
@@ -1375,7 +1375,7 @@ def chapter_builders(summary: dict | None = None):
             y2 = np.arange(len(df_miss_r))
             ax2.barh(y2, df_miss_r["Có dữ liệu (%)"].to_numpy(dtype=float), color=BOOK_PALETTE["steel"], height=0.52)
             ax2.set_yticks(y2)
-            ax2.set_yticklabels([str(v) for v in df_miss_r["Trường dữ liệu (working references)"]])
+            ax2.set_yticklabels([str(v) for v in df_miss_r["Trường dữ liệu (tầng trung gian)"]])
             ax2.invert_yaxis()
             ax2.set_xlim(0, 116)
             ax2.grid(axis="x")
@@ -1411,12 +1411,12 @@ def chapter_builders(summary: dict | None = None):
 
             ## 1. Cấu trúc bảng dữ liệu và cơ chế kiểm chuẩn ngoài bộ nhớ bằng SQLite
 
-            Hệ thống tách riêng tầng vận hành nội bộ (`working`) với 5 bảng Parquet chuẩn hóa xuyên suốt Milestone 1 và Milestone 2 (`papers`, `references`, `elements`, `hierarchy`, `bibtex`). Trên quy mô 25.000 bài báo (41.498 phiên bản), công cụ `src/parser/validation.py` xây dựng chỉ mục khóa trên đĩa bằng SQLite để kiểm tra tính duy nhất của khóa chính, toàn vẹn khóa ngoại xuyên bảng, tính duy nhất của nút gốc `document` và tính phi chu trình (DAG) cho từng phiên bản với mức tiêu thụ RAM thấp và ổn định.
+            Hệ thống tách riêng tầng trung gian nội bộ (`working`) với 5 bảng Parquet chuẩn hóa xuyên suốt Milestone 1 và Milestone 2 (`papers`, `references`, `elements`, `hierarchy`, `bibtex`). Trên quy mô 25.000 bài báo (41.498 phiên bản), công cụ `src/parser/validation.py` xây dựng chỉ mục khóa trên đĩa bằng SQLite để kiểm tra tính duy nhất của khóa chính, toàn vẹn khóa ngoại xuyên bảng, tính duy nhất của nút gốc `document` và tính phi chu trình (DAG) cho từng phiên bản với mức tiêu thụ RAM thấp và ổn định.
             """),
             plot_cell(COMMON_CELL),
             plot_cell(r"""
             for name, rows in m1["schemas"].items():
-                df_sc = pd.DataFrame(rows).rename(columns={"name": "Tên cột", "type": "Kiểu dữ liệu PyArrow", "nullable": "Cho phép Null"})
+                df_sc = pd.DataFrame(rows).rename(columns={"column": "Tên cột", "name": "Tên cột", "type": "Kiểu dữ liệu PyArrow", "nullable": "Cho phép rỗng"})
                 display(style_table(df_sc, caption=f"Cấu trúc cột chuẩn của bảng {name}."))
 
             row_summary = pd.DataFrame([
@@ -1434,7 +1434,7 @@ def chapter_builders(summary: dict | None = None):
 
             df_val = pd.DataFrame([
                 ("Toàn vẹn cấu trúc và khóa ngoại 5 bảng (structural_valid)", str(m2["structural_valid"]), "0 lỗi khóa chính, khóa ngoại, gốc document hoặc chu trình"),
-                ("Độ phủ phiên bản từ M1 sang M2 (expected so với recorded)", f"{fmt_int(scope['versions'])} / {fmt_int(scope['versions'])}", f"missing_versions = {m2['missing_versions']} (độ phủ 100,00%)"),
+                ("Độ phủ phiên bản từ M1 sang M2 (kỳ vọng so với ghi nhận)", f"{fmt_int(scope['versions'])} / {fmt_int(scope['versions'])}", f"missing_versions = {m2['missing_versions']} (độ phủ 100,00%)"),
                 ("Bài báo trùng lặp / trích dẫn mồ côi sau hợp nhất", f"{m1['duplicate_publications_removed']} / {m1['orphan_references_count']}", "Xác minh bảo toàn khóa trên toàn bộ 5 phân vùng"),
                 ("Số lỗi cấu trúc phát hiện bởi validate_project", str(len(m2["validation_errors"])), "Đối soát toàn cục bằng chỉ mục SQLite trên đĩa"),
             ], columns=["Hạng mục kiểm chuẩn", "Kết quả", "Chi tiết xác minh"])
@@ -1450,7 +1450,7 @@ def chapter_builders(summary: dict | None = None):
             ax.set_xscale("log")
             ax.set_xlim(1e4, 8e7)
             ax.grid(axis="x")
-            ax.set_xlabel("Số bản ghi (thang log10)")
+            ax.set_xlabel("Số bản ghi (thang logarit cơ số 10)")
             ax.set_title("Hình 4.1. Quy mô 5 bảng dữ liệu chuẩn hóa M1 và M2 (39,20 triệu dòng)")
             for i_t, v_t in enumerate(row_summary["Số bản ghi"]):
                 ax.text(float(v_t) * 1.18, i_t, fmt_int(v_t), va="center", fontsize=8.2)
@@ -1469,11 +1469,11 @@ def chapter_builders(summary: dict | None = None):
     def ch05():
         return [
             md("""
-            # 1.5. Đánh giá hiệu năng thu thập dữ liệu trên Google Colab CPU-only
+            # 1.5. Đánh giá hiệu năng thu thập dữ liệu trên Google Colab chỉ dùng CPU
 
             ## 1. Môi trường đo và 7 chỉ số hiệu năng bắt buộc của Milestone 1
 
-            Toàn bộ 6 phiên thu thập của 5 thành viên (gồm 4 phiên chạy trọn vẹn 5.000 bài và cặp phiên chạy gốc 4.425 bài kèm phiên `--resume` hoàn tất 5.000 bài của thành viên TRI) đều thực thi trên máy ảo Google Colab Standard CPU-only (`is_google_colab = True`, `cpu_only = True`, 2 vCPU, tổng RAM 12.975,52 MiB). Bộ đo `ResourceProfiler` lấy mẫu cây tiến trình mỗi 0,5 giây (kèm đối chiếu `ru_maxrss` từ nhân Linux) và ghi nhận dung lượng đĩa mỗi 30 giây.
+            Toàn bộ 6 phiên thu thập của 5 thành viên (gồm 4 phiên chạy trọn vẹn 5.000 bài và cặp phiên chạy gốc 4.425 bài kèm phiên `--resume` hoàn tất 5.000 bài của thành viên TRI) đều thực thi trên máy ảo Google Colab tiêu chuẩn chỉ dùng CPU (`is_google_colab = True`, `cpu_only = True`, 2 vCPU, tổng RAM 12.975,52 MiB). Bộ đo `ResourceProfiler` lấy mẫu cây tiến trình mỗi 0,5 giây (kèm đối chiếu `ru_maxrss` từ nhân Linux) và ghi nhận dung lượng đĩa mỗi 30 giây.
 
             ```{note}
             **Quy ước đơn vị bộ nhớ nhị phân `MiB` và `GiB`:**
@@ -1486,27 +1486,27 @@ def chapter_builders(summary: dict | None = None):
             df_7m = pd.DataFrame([
                 ("1. Thời gian xử lý 1 bài đơn lẻ (1 phiên bản, tuần tự lạnh / khấu hao lô)",
                  f"{fmt_num(ps['single_paper_cold_1ver_sec'], 2)}s (lạnh) | {fmt_num(ps['single_paper_amortized_1ver_sec'], 2)}s (khấu hao lô)",
-                 "Đo đơn bài thực tế trên Colab CPU đạt trung vị p50 = 3,08 - 4,82s (sát giới hạn nghỉ 3,0s của arXiv)"),
+                 "Đo đơn bài thực tế trên Google Colab chỉ dùng CPU đạt trung vị p50 từ 3,08 đến 4,82s (sát giới hạn nghỉ 3,0s của arXiv)"),
                 ("2. Thời gian trung bình mỗi bài báo trên tập yêu cầu",
                  f"{fmt_num(ps['full_4shards_avg_sec_per_paper'], 4)}s/bài (4 phiên đầy đủ) | {fmt_num(ps['all_5members_avg_sec_per_paper'], 4)}s/bài (đủ 25.000 bài)",
                  f"Tổng thời gian thực 6 phiên = {fmt_num(ps['all_5members_wall_sec'], 1)}s ({fmt_num(ps['all_5members_wall_sec']/3600, 2)} giờ, trung bình {fmt_num(ps['all_5members_avg_sec_per_version'], 2)}s/phiên bản)"),
-                ("3. Tổng thời gian khám phá danh mục (Entry Discovery)",
-                 f"{fmt_num(ps['discovery_4shards_sec'], 2)}s (4 phiên đầy đủ) | {fmt_num(ps['discovery_measured_total_sec'], 2)}s (cộng phiên TRI-resume)",
+                ("3. Tổng thời gian khám phá danh mục",
+                 f"{fmt_num(ps['discovery_4shards_sec'], 2)}s (4 phiên đầy đủ) | {fmt_num(ps['discovery_measured_total_sec'], 2)}s (cộng phiên chạy bù TRI)",
                  f"{fmt_int(ps['discovery_4shards_calls'])} lô Atom (~0,105s/bài, chiếm 1,30% tổng thời gian) và {fmt_num(ps['id_boundary_tri_resume_sec'], 2)}s dò biên tháng"),
-                ("4. Bộ nhớ RAM cực đại (Peak RSS)",
-                 f"{fmt_num(ps['peak_rss_mib'], 2)} MiB (OS ru_maxrss: {fmt_num(ps['os_reported_peak_rss_mib'], 2)} MiB)",
-                 "Chiếm 9,46% trên tổng dung lượng 12.975,52 MiB RAM của máy ảo Google Colab CPU-only"),
-                ("5. Bộ nhớ RAM trung bình gia quyền theo thời gian (Weighted Avg RSS)",
+                ("4. RAM đỉnh (bộ nhớ cực đại)",
+                 f"{fmt_num(ps['peak_rss_mib'], 2)} MiB (hệ điều hành ru_maxrss: {fmt_num(ps['os_reported_peak_rss_mib'], 2)} MiB)",
+                 "Chiếm 9,46% trên tổng dung lượng 12.975,52 MiB RAM của máy ảo Google Colab chỉ dùng CPU"),
+                ("5. RAM trung bình gia quyền theo thời gian",
                  f"{fmt_num(ps['weighted_avg_rss_mib'], 2)} MiB",
-                 f"Tính trên {fmt_int(ps['rss_total_samples_4shards'])} mẫu chu kỳ 0,5s (phiên TRI-resume đạt trung bình 625,73 MiB trên {fmt_int(ps['rss_samples_tri_resume'])} mẫu)"),
-                ("6. Dung lượng đĩa cực đại yêu cầu trên 1 phiên Colab (Peak Disk)",
-                 f"{fmt_num(ps['tri_resume_sampled_peak_disk_bytes']/1024**3, 2)} - {fmt_num(ps['max_member_end_disk_bytes']/1024**3, 2)} GiB",
-                 f"Đỉnh lấy mẫu phiên TRI-resume: {fmt_int(ps['tri_resume_sampled_peak_disk_bytes'])} B; cuối phiên lớn nhất (TRIET): {fmt_int(ps['max_member_end_disk_bytes'])} B"),
-                ("7. Dung lượng lưu trữ đầu ra cuối cùng (Final Output Size)",
+                 f"Tính trên {fmt_int(ps['rss_total_samples_4shards'])} mẫu chu kỳ 0,5s (phiên chạy bù TRI đạt trung bình 625,73 MiB trên {fmt_int(ps['rss_samples_tri_resume'])} mẫu)"),
+                ("6. Đĩa đỉnh yêu cầu trên 1 phiên Colab",
+                 f"Từ {fmt_num(ps['tri_resume_sampled_peak_disk_bytes']/1024**3, 2)} đến {fmt_num(ps['max_member_end_disk_bytes']/1024**3, 2)} GiB",
+                 f"Đỉnh lấy mẫu phiên chạy bù TRI: {fmt_int(ps['tri_resume_sampled_peak_disk_bytes'])} B; cuối phiên lớn nhất (TRIET): {fmt_int(ps['max_member_end_disk_bytes'])} B"),
+                ("7. Dung lượng đầu ra cuối",
                  f"Nguồn TeX/Bib sạch: {fmt_num(ps['final_clean_corpus_bytes']/1024**3, 2)} GiB | Bảng chuẩn M1: {fmt_num(ps['final_course_export_total_bytes']/1048576, 2)} MiB",
-                 f"Working Parquet hợp nhất: {fmt_num(ps['final_merged_working_parquet_bytes']/1048576, 2)} MiB; papers (3,52 MiB) + references (74,23 MiB) = {fmt_int(ps['final_course_export_total_bytes'])} B"),
-            ], columns=["Chỉ số hiệu năng bắt buộc (M1)", "Giá trị đo trên Colab CPU-only", "Chi tiết kỹ thuật"])
-            display(style_table(df_7m, caption="Bảng 5.1. Tổng hợp 7 chỉ số hiệu năng bắt buộc của trình thu thập Milestone 1 trên Google Colab CPU-only."))
+                 f"Parquet tầng trung gian hợp nhất: {fmt_num(ps['final_merged_working_parquet_bytes']/1048576, 2)} MiB; papers (3,52 MiB) + references (74,23 MiB) = {fmt_int(ps['final_course_export_total_bytes'])} B"),
+            ], columns=["Chỉ số hiệu năng bắt buộc (M1)", "Giá trị đo trên Google Colab chỉ dùng CPU", "Chi tiết kỹ thuật"])
+            display(style_table(df_7m, caption="Bảng 5.1. Tổng hợp 7 chỉ số hiệu năng bắt buộc của trình thu thập Milestone 1 trên Google Colab chỉ dùng CPU."))
             """),
             plot_cell(r"""
             sess_m1 = pd.DataFrame(m1["colab_sessions_full"])
@@ -1516,14 +1516,14 @@ def chapter_builders(summary: dict | None = None):
                 "Lũy kế": sess_m1["completed_in_checkpoint"],
                 "Thời gian (h)": sess_m1["runtime_sec"] / 3600.0,
                 "Giây/bài": sess_m1["avg_sec_per_processed"],
-                "Peak RAM (MiB)": sess_m1["peak_rss_mib"],
-                "Mean RAM (MiB)": sess_m1["avg_rss_mib"],
+                "RAM đỉnh (MiB)": sess_m1["peak_rss_mib"],
+                "RAM TB (MiB)": sess_m1["avg_rss_mib"],
                 "Đĩa cuối (GiB)": sess_m1["end_disk_bytes"] / (1024**3),
                 "Lý do dừng": sess_m1["stop_reason"],
             })
             display(style_table(
                 view_s1,
-                caption="Bảng 5.2. Thông số vận hành của 6 phiên Google Colab CPU-only ở giai đoạn Milestone 1.",
+                caption="Bảng 5.2. Thông số vận hành của 6 phiên Google Colab chỉ dùng CPU ở giai đoạn Milestone 1.",
                 int_cols=["Xử lý", "Lũy kế"],
             ))
 
@@ -1562,14 +1562,14 @@ def chapter_builders(summary: dict | None = None):
             mem_s = sess_m1.dropna(subset=["peak_rss_mib"]).reset_index(drop=True)
             xm = np.arange(len(mem_s))
             wm = 0.34
-            ax2.bar(xm - wm / 2, mem_s["avg_rss_mib"].to_numpy(dtype=float), wm, color=BOOK_PALETTE["steel"], label="Mean RSS (MiB)")
-            ax2.bar(xm + wm / 2, mem_s["peak_rss_mib"].to_numpy(dtype=float), wm, color=BOOK_PALETTE["navy"], label="Peak RSS (MiB)")
+            ax2.bar(xm - wm / 2, mem_s["avg_rss_mib"].to_numpy(dtype=float), wm, color=BOOK_PALETTE["steel"], label="RAM trung bình (MiB)")
+            ax2.bar(xm + wm / 2, mem_s["peak_rss_mib"].to_numpy(dtype=float), wm, color=BOOK_PALETTE["navy"], label="RAM đỉnh (MiB)")
             ax2.set_xticks(xm)
             ax2.set_xticklabels([str(v) for v in mem_s["session_label"]], rotation=20, ha="right")
             ax2.set_ylim(0, 1480)
             ax2.grid(axis="y")
             ax2.set_ylabel("Bộ nhớ RAM (MiB)")
-            ax2.set_title("Hình 5.1b. Tiêu thụ RAM trên Colab CPU (< 10% trần 12,7 GiB)")
+            ax2.set_title("Hình 5.1b. Tiêu thụ RAM trên Google Colab chỉ dùng CPU (< 10% trần 12,7 GiB)")
             ax2.legend(fontsize=8.0)
             for idx_m, r_m in mem_s.iterrows():
                 ax2.text(idx_m + wm / 2, float(r_m["peak_rss_mib"]) + 25, fmt_num(r_m["peak_rss_mib"], 0), ha="center", fontsize=7.8)
@@ -1586,8 +1586,8 @@ def chapter_builders(summary: dict | None = None):
             ax.set_xscale("log")
             ax.set_xlim(0.18, 6e5)
             ax.grid(axis="x")
-            ax.set_xlabel("Tổng giây cộng dồn (thang log10)")
-            ax.set_title("Hình 5.2. Thời gian cộng dồn của 12 pha xử lý M1 (Discovery chiếm 2.094,9s)")
+            ax.set_xlabel("Tổng giây cộng dồn (thang logarit cơ số 10)")
+            ax.set_title("Hình 5.2. Thời gian cộng dồn của 12 pha xử lý M1 (pha khám phá danh mục chiếm 2.094,9s)")
             for idx_p, r_p in enumerate(ph_plot.to_dict("records")):
                 ax.text(max(float(r_p["Tổng giây cộng dồn"]), 0.22) * 1.18, idx_p,
                         f"{fmt_num(r_p['Tổng giây cộng dồn'], 1)}s ({fmt_int(r_p['Số lượt gọi'])} lượt)",
@@ -1603,9 +1603,9 @@ def chapter_builders(summary: dict | None = None):
             md("""
             # Tổng quan Milestone 2: Phân tích cấu trúc phân cấp, chuẩn hóa và khử trùng
 
-            ## 1. Thực thi đồng nhất trên 25.000 bài báo bằng Google Colab CPU-only
+            ## 1. Thực thi đồng nhất trên 25.000 bài báo bằng Google Colab chỉ dùng CPU
 
-            Toàn bộ 25.000 bài báo (41.498 phiên bản) của 5 thành viên được phân tích mới hoàn toàn từ đầu (`publications_reused = 0`, cùng phiên bản mã nguồn `code_hash = cf2de7a143c8...`) thông qua 5 phiên Google Colab Standard CPU-only độc lập, sau đó hợp nhất và kiểm chuẩn toàn cục 5 bảng dữ liệu bằng [`tools/m2_team_consolidator.py`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/tools/m2_team_consolidator.py).
+            Toàn bộ 25.000 bài báo (41.498 phiên bản) của 5 thành viên được chạy mới hoàn toàn từ đầu (`publications_reused = 0`, cùng phiên bản mã nguồn `code_hash = cf2de7a143c8...`) thông qua 5 phiên Google Colab tiêu chuẩn chỉ dùng CPU độc lập, sau đó hợp nhất và kiểm chuẩn toàn cục 5 bảng dữ liệu bằng [`tools/m2_team_consolidator.py`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/tools/m2_team_consolidator.py).
             """),
             plot_cell(COMMON_CELL),
             plot_cell(r"""
@@ -1613,7 +1613,7 @@ def chapter_builders(summary: dict | None = None):
                 "Hình M2.0. Quy trình phân tích cấu trúc LaTeX, chuẩn hóa và khử trùng 2 tầng của Milestone 2",
                 [
                     ("1. Gom tệp nguồn", "Xác định tệp gốc biên dịch\nĐối sánh tiêu đề M1 (1.706 bản)\nMở rộng \\input và \\include"),
-                    ("2. Dựng cây phân cấp", "Document, Section, List\nSentence, Formula, Figure\nLoại References, giữ Appendix"),
+                    ("2. Dựng cây phân cấp", "Tài liệu, mục, danh sách\nCâu, công thức, hình/bảng\nLoại tài liệu tham khảo, giữ phụ lục"),
                     ("3. Chuẩn hóa và BibTeX", "Đồng nhất ký hiệu toán học\nHợp nhất .bib, \\bibitem, .bbl\nĐổi khóa \\cite{} xuyên bản"),
                     ("4. Khử trùng và kiểm chuẩn", "Kho elements SHA-256 (-35,04%)\nHợp nhất bibtex (-35,83%)\nKiểm chuẩn SQLite DAG 0 lỗi"),
                 ],
@@ -1650,20 +1650,20 @@ def chapter_builders(summary: dict | None = None):
                 "Thành viên": pm["member"],
                 "Phiên bản": pm["versions"],
                 "Có TeX": pm["tex_verified"],
-                "Success": pm["success"],
-                "Partial": pm["partial"],
-                "Empty": pm["empty_no_tex"],
+                "Thành công": pm["success"],
+                "Bán phần": pm["partial"],
+                "Không TeX": pm["empty_no_tex"],
                 "Lỗi": pm["error"],
-                "Success / TeX": 100.0 * pm["tex_success_rate"],
+                "Thành công / TeX": 100.0 * pm["tex_success_rate"],
                 "Dựng cây / TeX": 100.0 * pm["tex_parsed_rate"],
                 "Thời gian (s)": pm["runtime_sec"],
-                "Peak RAM (MiB)": pm["peak_rss_mib"],
+                "RAM đỉnh (MiB)": pm["peak_rss_mib"],
             })
             display(style_table(
                 view_m2,
-                caption="Bảng M2.2. Kết quả phân tích và thông số tài nguyên trên Google Colab CPU-only của 5 thành viên.",
-                int_cols=["Phiên bản", "Có TeX", "Success", "Partial", "Empty", "Lỗi"],
-                pct_cols=["Success / TeX", "Dựng cây / TeX"],
+                caption="Bảng M2.2. Kết quả phân tích và thông số tài nguyên trên Google Colab chỉ dùng CPU của 5 thành viên.",
+                int_cols=["Phiên bản", "Có TeX", "Thành công", "Bán phần", "Không TeX", "Lỗi"],
+                pct_cols=["Thành công / TeX", "Dựng cây / TeX"],
             ))
 
             dd_rows = []
@@ -1688,7 +1688,7 @@ def chapter_builders(summary: dict | None = None):
             c1 = ["#1B365D", "#3B6E8C", "#94A3B8", "#64748B", "#CBD5E1"]
             ax1.barh(y1, st_df["Số phiên bản"].to_numpy(dtype=float), color=c1, height=0.55)
             ax1.set_yticks(y1)
-            ax1.set_yticklabels(["Success", "Partial", "Chỉ PDF (empty)", "Lỗi cú pháp", "Thiếu nguồn M1"])
+            ax1.set_yticklabels(["Thành công", "Bán phần", "Chỉ có PDF", "Lỗi cú pháp", "Thiếu nguồn M1"])
             ax1.invert_yaxis()
             ax1.set_xlim(0, 44000)
             ax1.grid(axis="x")
@@ -1705,9 +1705,9 @@ def chapter_builders(summary: dict | None = None):
             p_p = 100.0 * pm["partial"].to_numpy(dtype=float) / tot_v
             e_p = 100.0 * pm["empty_no_tex"].to_numpy(dtype=float) / tot_v
             err_p = 100.0 * (pm["error"].to_numpy(dtype=float) + pm["error_missing_source"].to_numpy(dtype=float)) / tot_v
-            ax2.barh(y2, s_p, color="#1B365D", height=0.54, label="Success")
-            ax2.barh(y2, p_p, left=s_p, color="#3B6E8C", height=0.54, label="Partial")
-            ax2.barh(y2, e_p, left=s_p + p_p, color="#94A3B8", height=0.54, label="Empty")
+            ax2.barh(y2, s_p, color="#1B365D", height=0.54, label="Thành công")
+            ax2.barh(y2, p_p, left=s_p, color="#3B6E8C", height=0.54, label="Bán phần")
+            ax2.barh(y2, e_p, left=s_p + p_p, color="#94A3B8", height=0.54, label="Không TeX")
             ax2.barh(y2, err_p, left=s_p + p_p + e_p, color="#CBD5E1", height=0.54, label="Lỗi / 404")
             ax2.set_yticks(y2)
             ax2.set_yticklabels([str(v) for v in pm["member"]])
@@ -1826,7 +1826,7 @@ def chapter_builders(summary: dict | None = None):
             plt.show()
             '''),
             md("""
-            ## 3. Thống kê chọn tệp gốc, so sánh thử nghiệm Pilot và phân bố 15.006.000 phần tử
+            ## 3. Thống kê chọn tệp gốc, so sánh tập thử nghiệm 250 bài và phân bố 15.006.000 phần tử
             """),
             plot_cell(r"""
             gs = m2["gathering_stats"]
@@ -1846,32 +1846,32 @@ def chapter_builders(summary: dict | None = None):
             comp = pd.DataFrame([
                 {
                     "Trạng thái": k,
-                    "Pilot v1 (trước cải tiến)": int(pv["v1"]["status_counts"].get(k, 0)),
-                    "Pilot v2 (sau cải tiến)": int(pv["v2"]["status_counts"].get(k, 0)),
+                    "Thử nghiệm v1 (trước cải tiến)": int(pv["v1"]["status_counts"].get(k, 0)),
+                    "Thử nghiệm v2 (sau cải tiến)": int(pv["v2"]["status_counts"].get(k, 0)),
                     "Chênh lệch": int(pv["v2"]["status_counts"].get(k, 0)) - int(pv["v1"]["status_counts"].get(k, 0)),
                 }
                 for k in all_st_keys
             ])
             display(style_table(
                 comp,
-                caption="Bảng 6.3. Kết quả đối chứng trên tập Pilot 250 bài (536 phiên bản) trước và sau khi bổ sung xử lý ngoại lệ LaTeX (giảm 80,0% số phiên bản lỗi).",
-                int_cols=["Pilot v1 (trước cải tiến)", "Pilot v2 (sau cải tiến)", "Chênh lệch"],
+                caption="Bảng 6.3. Kết quả đối chứng trên tập thử nghiệm 250 bài (536 phiên bản) trước và sau khi bổ sung xử lý ngoại lệ LaTeX (giảm 80,0% số phiên bản lỗi).",
+                int_cols=["Thử nghiệm v1 (trước cải tiến)", "Thử nghiệm v2 (sau cải tiến)", "Chênh lệch"],
             ))
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 3.8))
             xp = np.arange(len(comp))
             wp = 0.35
-            ax1.bar(xp - wp / 2, comp["Pilot v1 (trước cải tiến)"].to_numpy(dtype=float), wp, color=BOOK_PALETTE["slate"], label="Pilot v1 (72,6% success)")
-            ax1.bar(xp + wp / 2, comp["Pilot v2 (sau cải tiến)"].to_numpy(dtype=float), wp, color=BOOK_PALETTE["navy"], label="Pilot v2 (83,9% success)")
+            ax1.bar(xp - wp / 2, comp["Thử nghiệm v1 (trước cải tiến)"].to_numpy(dtype=float), wp, color=BOOK_PALETTE["slate"], label="Thử nghiệm v1 (72,6% thành công)")
+            ax1.bar(xp + wp / 2, comp["Thử nghiệm v2 (sau cải tiến)"].to_numpy(dtype=float), wp, color=BOOK_PALETTE["navy"], label="Thử nghiệm v2 (83,9% thành công)")
             ax1.set_xticks(xp)
-            ax1.set_xticklabels(["Success", "Partial", "Empty", "Error", "404"])
+            ax1.set_xticklabels(["Thành công", "Bán phần", "Không TeX", "Lỗi", "HTTP 404"])
             ax1.set_ylim(0, 470)
             ax1.grid(axis="y")
             ax1.legend(fontsize=8.0)
             ax1.set_ylabel("Số phiên bản")
-            ax1.set_title("Hình 6.2a. So sánh tập Pilot 250 bài (lỗi giảm từ 70 xuống 14)")
+            ax1.set_title("Hình 6.2a. So sánh tập thử nghiệm 250 bài (lỗi giảm từ 70 xuống 14)")
             for idx_c, r_c in comp.iterrows():
-                ax1.text(idx_c + wp / 2, float(r_c["Pilot v2 (sau cải tiến)"]) + 8, str(r_c["Pilot v2 (sau cải tiến)"]),
+                ax1.text(idx_c + wp / 2, float(r_c["Thử nghiệm v2 (sau cải tiến)"]) + 8, str(r_c["Thử nghiệm v2 (sau cải tiến)"]),
                          ha="center", fontsize=7.8)
 
             diag_s = pd.Series(m2["diagnostic_categories"]).sort_values(ascending=True)
@@ -1911,7 +1911,7 @@ def chapter_builders(summary: dict | None = None):
                 ax.set_xscale("symlog", linthresh=100)
                 ax.set_xlim(0, 3e7)
                 ax.grid(axis="x")
-                ax.set_xlabel("Số phần tử duy nhất sau khử trùng (thang symlog)")
+                ax.set_xlabel("Số phần tử duy nhất sau khử trùng (thang logarit đối xứng)")
                 ax.set_title("Hình 6.3. Phân bố 13 loại phần tử trong bảng elements (15.006.000 dòng)")
                 for i_k, r_k in enumerate(ek_sorted.to_dict("records")):
                     ax.text(float(r_k["Số phần tử duy nhất"]) * 1.15 + 2, i_k,
@@ -1944,8 +1944,8 @@ def chapter_builders(summary: dict | None = None):
 
             ## 2. Khử trùng hai tầng xuyên phiên bản (`bibliography.py` và `deduplicate.py`)
 
-            - **Tầng 1 - Hợp nhất mục tham khảo và đồng bộ khóa `\cite{}`**: Ghép nối các mục từ `.bib`, `\bibitem` và tệp `.bbl` dựa trên định danh (`doi`, `eprint` arXiv) hoặc cặp khóa chuẩn hóa `(title, authors)`, hợp nhất đầy đủ các trường thông tin từ mọi phiên bản và cập nhật lại toàn bộ lệnh `\cite{}` (bao gồm cả lệnh nằm trong công thức toán) về một khóa đại diện duy nhất.
-            - **Tầng 2 - Kho phần tử `elements` dùng chung theo mã băm SHA-256**: Sau khi chuẩn hóa văn bản và đồng bộ khóa trích dẫn, mỗi phần tử được tính mã băm theo bộ ba `(arxiv_id, kind, normalized_content)` để lưu đúng một bản duy nhất trong bảng `elements`, trong khi cấu trúc cây của từng phiên bản được biểu diễn bằng các cạnh `(version, element_id, parent_id)` trong bảng `hierarchy`.
+            - **Tầng 1: Hợp nhất mục tham khảo và đồng bộ khóa `\cite{}`**: Ghép nối các mục từ `.bib`, `\bibitem` và tệp `.bbl` dựa trên định danh (`doi`, `eprint` arXiv) hoặc cặp khóa chuẩn hóa `(title, authors)`, hợp nhất đầy đủ các trường thông tin từ mọi phiên bản và cập nhật lại toàn bộ lệnh `\cite{}` (bao gồm cả lệnh nằm trong công thức toán) về một khóa đại diện duy nhất.
+            - **Tầng 2: Kho phần tử `elements` dùng chung theo mã băm SHA-256**: Sau khi chuẩn hóa văn bản và đồng bộ khóa trích dẫn, mỗi phần tử được tính mã băm theo bộ ba `(arxiv_id, kind, normalized_content)` để lưu đúng một bản duy nhất trong bảng `elements`, trong khi cấu trúc cây của từng phiên bản được biểu diễn bằng các cạnh `(version, element_id, parent_id)` trong bảng `hierarchy`.
             """),
             plot_cell(COMMON_CELL),
             demo_code(r'''
@@ -2122,29 +2122,29 @@ def chapter_builders(summary: dict | None = None):
     def ch08():
         return [
             md("""
-            # 2.3. Đánh giá hiệu năng phân tích cấu trúc trên Google Colab CPU-only
+            # 2.3. Đánh giá hiệu năng phân tích cấu trúc trên Google Colab chỉ dùng CPU
 
             ## 1. Kết quả đo 5 phiên độc lập và đối chiếu dung lượng lưu trữ
 
-            Cả 5 phiên phân tích thành viên (mỗi phiên xử lý mới 5.000 bài báo, `publications_reused = 0`, `sessions_overlap = False`) đều thực thi trên máy ảo Google Colab Standard CPU-only (2 vCPU Intel x86_64, tổng RAM 12.975,52 MiB, Python 3.13.18) và được kiểm tra tự động qua `src/crawler/benchmark_sessions.py`.
+            Cả 5 phiên phân tích thành viên (mỗi phiên chạy mới hoàn toàn 5.000 bài báo, `publications_reused = 0`, `sessions_overlap = False`) đều thực thi trên máy ảo Google Colab tiêu chuẩn chỉ dùng CPU (2 vCPU Intel x86_64, tổng RAM 12.975,52 MiB, Python 3.13.18) và được kiểm tra tự động qua `src/crawler/benchmark_sessions.py`.
             """),
             plot_cell(COMMON_CELL),
             plot_cell(r"""
             tot = bench["totals"]
             ep = m2["tex_elapsed_percentiles"]
             df_b8 = pd.DataFrame([
-                ("Môi trường xác minh trên cả 5 phiên", "Google Colab CPU-only (True), 2 vCPU, 12.975,52 MiB RAM"),
+                ("Môi trường xác minh trên cả 5 phiên", "Google Colab chỉ dùng CPU (cpu_only = True), 2 vCPU, 12.975,52 MiB RAM"),
                 ("Kiểm tra gối giờ và trùng tệp thống kê", f"sessions_overlap = {tot['sessions_overlap']} | duplicate_skipped = {tot['duplicate_run_files_skipped']}"),
-                ("Tổng số bài báo phân tích mới từ đầu (reused = 0)", f"{fmt_int(tot['unique_publications'])} bài báo ({fmt_int(scope['versions'])} phiên bản)"),
+                ("Tổng số bài báo chạy mới hoàn toàn (reused = 0)", f"{fmt_int(tot['unique_publications'])} bài báo ({fmt_int(scope['versions'])} phiên bản)"),
                 ("Tổng thời gian thực thi và kiểm chuẩn (5 phiên)", f"{fmt_num(tot['total_profiler_sec'], 2)} giây (5 giờ 11 phút 32 giây)"),
                 ("Thời gian trung bình mỗi bài báo", f"{fmt_num(tot['avg_sec_per_unique_publication'], 4)} giây/bài (0,4504 giây/phiên bản)"),
-                ("Phân vị thời gian xử lý một phiên bản có TeX", f"p50 = {fmt_num(ep['p50'], 3)}s | p90 = {fmt_num(ep['p90'], 3)}s | p99 = {fmt_num(ep['p99'], 3)}s | max = {fmt_num(ep['max'], 2)}s"),
-                ("Đỉnh bộ nhớ RAM lớn nhất quan sát được (Peak RSS)", f"{fmt_num(tot['max_session_peak_rss_mib'], 2)} MiB (dưới 6,6% trần RAM máy ảo Colab)"),
-                ("Bộ nhớ RAM trung bình gia quyền theo thời gian", f"{fmt_num(tot['session_time_weighted_avg_rss_mib'], 2)} MiB"),
-                ("Đỉnh đĩa không gian làm việc tạm thời (kèm SQLite)", f"{fmt_num(tot['max_session_peak_disk_bytes']/1024**3, 2)} GiB ({fmt_int(tot['max_session_peak_disk_bytes'])} byte)"),
-                ("Dung lượng thư mục parsed/ hợp nhất toàn nhóm", f"{fmt_num(tot['final_output_bytes']/1024**3, 2)} GiB ({fmt_int(tot['final_output_bytes'])} byte)"),
+                ("Phân vị thời gian xử lý một phiên bản có TeX", f"p50 = {fmt_num(ep['p50'], 3)}s | p90 = {fmt_num(ep['p90'], 3)}s | p99 = {fmt_num(ep['p99'], 3)}s | cực đại = {fmt_num(ep['max'], 2)}s"),
+                ("RAM đỉnh lớn nhất quan sát được", f"{fmt_num(tot['max_session_peak_rss_mib'], 2)} MiB (dưới 6,6% trần RAM máy ảo Colab)"),
+                ("RAM trung bình gia quyền theo thời gian", f"{fmt_num(tot['session_time_weighted_avg_rss_mib'], 2)} MiB"),
+                ("Đĩa đỉnh không gian làm việc tạm thời (kèm SQLite)", f"{fmt_num(tot['max_session_peak_disk_bytes']/1024**3, 2)} GiB ({fmt_int(tot['max_session_peak_disk_bytes'])} byte)"),
+                ("Dung lượng đầu ra cuối thư mục parsed/ hợp nhất toàn nhóm", f"{fmt_num(tot['final_output_bytes']/1024**3, 2)} GiB ({fmt_int(tot['final_output_bytes'])} byte)"),
             ], columns=["Chỉ tiêu hiệu năng Milestone 2", "Giá trị xác minh"])
-            display(style_table(df_b8, caption="Bảng 8.1. Tổng hợp hiệu năng Milestone 2 trên Google Colab CPU-only (25.000 bài báo)."))
+            display(style_table(df_b8, caption="Bảng 8.1. Tổng hợp hiệu năng Milestone 2 trên Google Colab chỉ dùng CPU (25.000 bài báo)."))
 
             df_sess = pd.DataFrame(bench["sessions"])
             view_s2 = pd.DataFrame({
@@ -2152,15 +2152,15 @@ def chapter_builders(summary: dict | None = None):
                 "Số bài": df_sess["processed_attempts"],
                 "Thời gian (phút)": df_sess["profiler_sec"] / 60.0,
                 "Giây/bài": df_sess["avg_sec_per_pub"],
-                "Mean RAM (MiB)": df_sess["avg_rss_mib"],
-                "Sampled Peak (MiB)": df_sess["peak_rss_mib"],
-                "OS Peak (MiB)": df_sess["os_reported_peak_rss_mib"],
-                "Đỉnh đĩa (GiB)": df_sess["peak_disk_bytes"] / (1024**3),
+                "RAM TB (MiB)": df_sess["avg_rss_mib"],
+                "RAM đỉnh lấy mẫu (MiB)": df_sess["peak_rss_mib"],
+                "RAM đỉnh hệ điều hành (MiB)": df_sess["os_reported_peak_rss_mib"],
+                "Đĩa đỉnh (GiB)": df_sess["peak_disk_bytes"] / (1024**3),
                 "Parquet (GiB)": df_sess["final_output_bytes"] / (1024**3),
             })
             display(style_table(
                 view_s2,
-                caption="Bảng 8.2. Thông số tài nguyên từng phiên Colab CPU-only của 5 thành viên (0 bài tái sử dụng).",
+                caption="Bảng 8.2. Thông số tài nguyên từng phiên Google Colab chỉ dùng CPU của 5 thành viên (0 bài tái sử dụng).",
                 int_cols=["Số bài"],
             ))
 
@@ -2182,14 +2182,14 @@ def chapter_builders(summary: dict | None = None):
 
             df_rec = pd.DataFrame(bench["storage_reconciliation"]).rename(columns={
                 "tier": "Bậc lưu trữ và đóng gói",
-                "bytes": "Dung lượng chính xác (Bytes)",
+                "bytes": "Dung lượng chính xác (byte)",
                 "gib": "Quy đổi (GiB)",
                 "note": "Giải thích kỹ thuật",
             })
             display(style_table(
                 df_rec,
                 caption="Bảng 8.4. Đối chiếu dung lượng lưu trữ giữa các bậc đầu ra từ M2 sang bộ dữ liệu 6 bảng trên Hugging Face.",
-                int_cols=["Dung lượng chính xác (Bytes)"],
+                int_cols=["Dung lượng chính xác (byte)"],
             ))
             """),
             plot_cell(r"""
@@ -2211,9 +2211,9 @@ def chapter_builders(summary: dict | None = None):
                 axes[0].text(idx_i, float(v_i) + 0.02, fmt_num(v_i, 3), ha="center", fontsize=7.6)
 
             wb = 0.25
-            axes[1].bar(xb - wb, df_s["avg_rss_mib"].to_numpy(dtype=float), wb, color="#94A3B8", label="Mean RSS")
-            axes[1].bar(xb, df_s["peak_rss_mib"].to_numpy(dtype=float), wb, color="#3B6E8C", label="Sampled Peak")
-            axes[1].bar(xb + wb, df_s["os_reported_peak_rss_mib"].to_numpy(dtype=float), wb, color="#1B365D", label="OS Peak")
+            axes[1].bar(xb - wb, df_s["avg_rss_mib"].to_numpy(dtype=float), wb, color="#94A3B8", label="RAM trung bình")
+            axes[1].bar(xb, df_s["peak_rss_mib"].to_numpy(dtype=float), wb, color="#3B6E8C", label="RAM đỉnh lấy mẫu")
+            axes[1].bar(xb + wb, df_s["os_reported_peak_rss_mib"].to_numpy(dtype=float), wb, color="#1B365D", label="RAM đỉnh hệ điều hành")
             axes[1].set_xticks(xb)
             axes[1].set_xticklabels(m_lbls)
             axes[1].set_ylim(0, 1050)
@@ -2222,7 +2222,7 @@ def chapter_builders(summary: dict | None = None):
             axes[1].set_ylabel("RAM (MiB)")
             axes[1].set_title("Hình 8.1b. Bộ nhớ RAM (< 6,6% trần Colab)")
 
-            axes[2].bar(xb - wb, (df_s["peak_disk_bytes"] / 1024**3).to_numpy(dtype=float), wb, color="#94A3B8", label="Đỉnh tạm thời")
+            axes[2].bar(xb - wb, (df_s["peak_disk_bytes"] / 1024**3).to_numpy(dtype=float), wb, color="#94A3B8", label="Đĩa đỉnh tạm thời")
             axes[2].bar(xb, (df_s["final_disk_bytes"] / 1024**3).to_numpy(dtype=float), wb, color="#3B6E8C", label="Cuối phiên")
             axes[2].bar(xb + wb, (df_s["final_output_bytes"] / 1024**3).to_numpy(dtype=float), wb, color="#1B365D", label="Parquet thuần")
             axes[2].set_xticks(xb)
@@ -2252,7 +2252,7 @@ def chapter_builders(summary: dict | None = None):
                                  (disk_rows["disk_peak_bytes"] / 1024**3).to_numpy(dtype=float),
                                  label=label, color=col, ls=ls, lw=1.4)
                 ax1.set_xlabel("Thời gian chạy (phút)")
-                ax1.set_ylabel("Mean RSS cửa sổ 60 giây (MiB)")
+                ax1.set_ylabel("RAM trung bình cửa sổ 60 giây (MiB)")
                 ax1.set_title("Hình 8.2a. Chuỗi thời gian RAM trung bình (4 phiên có nhật ký 60s)")
                 ax1.grid(True)
                 ax1.legend(fontsize=7.8)
@@ -2275,9 +2275,9 @@ def chapter_builders(summary: dict | None = None):
 
             ## 1. Tổng hợp kết quả thực nghiệm trên 25.000 bài báo
 
-            1. **Thu thập dữ liệu và kiểm toán nguồn (Milestone 1)**: Sau khi hoàn tất phiên chạy bù `--resume` trên Google Colab CPU-only cho phân vùng 24120470, kho dữ liệu hợp nhất đạt đủ 25.000/25.000 bài báo duy nhất (không trùng chéo giữa 5 thành viên), gồm 41.498 phiên bản (xác minh hợp lệ 41.487 phiên bản; lọc bỏ tệp hình ảnh trên luồng giải nén giúp giảm 89,30% dung lượng, còn 22,72 GiB), 976.351 dòng trích dẫn ở tầng vận hành (0 trích dẫn mồ côi) và 456.149 cạnh có đích arXiv trong bảng `references`.
+            1. **Thu thập dữ liệu và kiểm toán nguồn (Milestone 1)**: Sau khi hoàn tất phiên chạy bù `--resume` trên Google Colab chỉ dùng CPU cho phân vùng 24120470, kho dữ liệu hợp nhất đạt đủ 25.000/25.000 bài báo duy nhất (không trùng chéo giữa 5 thành viên), gồm 41.498 phiên bản (xác minh hợp lệ 41.487 phiên bản; lọc bỏ tệp hình ảnh trên luồng giải nén giúp giảm 89,30% dung lượng, còn 22,72 GiB), 976.351 dòng trích dẫn ở tầng trung gian (0 trích dẫn mồ côi) và 456.149 cạnh có đích arXiv trong bảng `references`.
             2. **Phân tích cấu trúc LaTeX và khử trùng xuyên phiên bản (Milestone 2)**: Trên 38.554 phiên bản có mã nguồn TeX xác minh, trình phân tích đạt 33.025 phiên bản thành công hoàn toàn (85,66%) và 4.503 phiên bản bán phần (tổng cộng 37.528 phiên bản dựng được cây cấu trúc, đạt 97,34%), chỉ còn 1.026 phiên bản (2,66%) gặp lỗi cú pháp nặng; 2.764 phiên bản `empty_no_tex` khớp chính xác với kết quả kiểm toán M1. Khử trùng hai tầng giúp giảm 35,04% số dòng bảng `elements` (từ 23.099.589 xuống 15.006.000 dòng; giảm 46,95% trên nhóm bài đa phiên bản) và giảm 35,83% số dòng bảng `bibtex` (từ 1.834.650 xuống 1.177.293 dòng; giảm 50,41% trên nhóm bài đa phiên bản).
-            3. **Kiểm chuẩn toàn cục và tài nguyên tính toán**: Công cụ `validate_project` xác nhận `structural_valid = True` (0 lỗi khóa chính, khóa ngoại hoặc chu trình trên 22.532.299 cạnh `hierarchy`) với mức bộ nhớ RAM trung bình 240,00 MiB (đỉnh 845,34 MiB) và tổng thời gian chạy 5 phiên trên Google Colab CPU-only là 18.692,09 giây (trung bình 0,7477 giây/bài).
+            3. **Kiểm chuẩn toàn cục và tài nguyên tính toán**: Công cụ `validate_project` xác nhận `structural_valid = True` (0 lỗi khóa chính, khóa ngoại hoặc chu trình trên 22.532.299 cạnh `hierarchy`) với mức bộ nhớ RAM trung bình 240,00 MiB (RAM đỉnh 845,34 MiB) và tổng thời gian chạy 5 phiên trên Google Colab chỉ dùng CPU là 18.692,09 giây (trung bình 0,7477 giây/bài).
 
             ## 2. Phân tích 15 mẫu thông điệp chẩn đoán phổ biến nhất
 
@@ -2318,7 +2318,7 @@ def chapter_builders(summary: dict | None = None):
             ax2.set_xscale("log")
             ax2.set_xlim(10, 25000)
             ax2.grid(axis="x")
-            ax2.set_xlabel("Tổng số lượt cảnh báo phát sinh (thang log10)")
+            ax2.set_xlabel("Tổng số lượt cảnh báo phát sinh (thang logarit cơ số 10)")
             ax2.set_title("Hình 12.1b. Theo tổng số lượt xuất hiện")
             for idx_o, v_o in enumerate(top10["occurrences"]):
                 ax2.text(float(v_o) * 1.15, idx_o, fmt_int(v_o), va="center", fontsize=7.9)
@@ -2326,17 +2326,17 @@ def chapter_builders(summary: dict | None = None):
             plt.show()
             """),
             md(r"""
-            - **`item outside supported list` (9.087 lượt cảnh báo trên 791 phiên bản phân biệt, trạng thái `partial`)**: Xuất hiện khi tác giả đặt nhiều lệnh `\item` bên trong các môi trường danh sách hoặc khung thuật toán tự định nghĩa bằng macro riêng ngoài các môi trường chuẩn (`itemize`, `enumerate`, `description`, `compactitem`, `inparaenum`, `list`, `trivlist`). Trình phân tích chuyển 791 phiên bản này (1,91% tổng số phiên bản) sang trạng thái `partial` để giữ lại toàn bộ phần cây cấu trúc hợp lệ còn lại.
+            - **`item outside supported list` (9.087 lượt cảnh báo trên 791 phiên bản phân biệt, trạng thái `partial`)**: Xuất hiện khi tác giả đặt nhiều lệnh `\item` bên trong các môi trường danh sách hoặc khung thuật toán tự định nghĩa bằng lệnh tự định nghĩa riêng ngoài các môi trường chuẩn (`itemize`, `enumerate`, `description`, `compactitem`, `inparaenum`, `list`, `trivlist`). Trình phân tích chuyển 791 phiên bản này (1,91% tổng số phiên bản) sang trạng thái `partial` để giữ lại toàn bộ phần cây cấu trúc hợp lệ còn lại.
             - **`Unclosed TeX group` (285 phiên bản, trạng thái `error`) và `unmatched end environment: (môi trường)` (331 lượt trên 90 phiên bản phân biệt)**: Phát sinh do dấu ngoặc nhọn không cân bằng hoặc đóng/mở môi trường tùy biến không khớp trong mã nguồn gốc của tác giả.
-            - **Các cảnh báo về tệp tham khảo và tệp con**: Gồm `missing include: (đường dẫn tương đối)` (3.477 lượt trên 805 phiên bản), `missing/unsafe bibliography: (tệp .bib)` (765 lượt trên 637 phiên bản khai báo tệp `.bib` không đính kèm trong gói nộp), `unsupported/empty compiled bibliography: (tệp .bbl)` (621 phiên bản), `Expected one compilation root` (614 phiên bản) và `dynamic/unsupported include in (tệp .tex)` (574 lượt trên 271 phiên bản dùng biến macro trong đường dẫn `\input`).
+            - **Các cảnh báo về tệp tham khảo và tệp con**: Gồm `missing include: (đường dẫn tương đối)` (3.477 lượt trên 805 phiên bản), `missing/unsafe bibliography: (tệp .bib)` (765 lượt trên 637 phiên bản khai báo tệp `.bib` không đính kèm trong gói nộp), `unsupported/empty compiled bibliography: (tệp .bbl)` (621 phiên bản), `Expected one compilation root` (614 phiên bản) và `dynamic/unsupported include in (tệp .tex)` (574 lượt trên 271 phiên bản dùng lệnh tự định nghĩa trong đường dẫn `\input`).
 
             ## 3. Liên kết với giai đoạn khớp trích dẫn (Milestone 3) và bộ dữ liệu công khai
 
             ```{note}
-            **Ứng dụng trực tiếp đầu ra M1 - M2 vào Milestone 3 và kho dữ liệu 6 bảng trên Hugging Face:**
-            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,55% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hoặc mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài ngẫu nhiên đồng đều thỏa `Q >= 20` gồm 1.903 mục với 1.044 cặp khớp trong `labels/manual_labels_reviewed.jsonl` và 2.997 bài tự động gồm 162.424 mục, tổng cộng 164.327 dòng trong bảng `predictions` từ 6,27M cặp ứng viên) giúp cả LightGBM Ranker và Logistic Regression dẫn đầu với MRR@5 = 0,9974 trên tập Test cố định 10 bài (`|Q| = 194/577`, `CI95 [0,9953; 1,0000]`, Recall@1 = 99,48%, Recall@5 = 100%; vượt Heuristic Baseline 0,9356 tới +0,0619 và Random Forest 0,9871; quy đổi toàn 577 dòng bằng 0,3354). Trên stress-test suy giảm `.bbl` tập Test (`S2: 0,9974`, `S3: 0,9974`) và 5-Fold Manual CV kịch bản S2 (`0,9968 ± 0,0024`), LightGBM (A3, 25 biến) đạt độ bền ổn định nhất; riêng kịch bản S3 ẩn hoàn toàn tiêu đề trên 5-Fold CV (`|Q| = 1.044`), các khoảng CI 95% giao nhau (`0,9645–0,9888`) với A3 đạt Recall@5 đồng hạng nhất cùng Random Forest (99,84%, tăng dần A1 99,43% → A2 99,62% → A3 99,84%), còn RF (`0,9812`) và A2 (`0,9813`) nhỉnh nhẹ ở điểm trung bình MRR@5 so với A3 (`0,9793`).
+            **Ứng dụng trực tiếp đầu ra M1 và M2 vào Milestone 3 và kho dữ liệu 6 bảng trên Hugging Face:**
+            - **Khớp trích dẫn sử dụng ngữ cảnh cây cấu trúc M2**: Nhờ đồng bộ khóa `\cite{}` xuyên phiên bản ở M2, 98,55% mục BibTeX trong thực nghiệm Milestone 3 truy vết được câu văn trích dẫn và tiêu đề mục cha từ hai bảng `elements` và `hierarchy`. Bộ 25 đặc trưng học máy truyền thống (không dùng LLM hay mô hình ngôn ngữ tiền huấn luyện) huấn luyện trên 3.022 bài báo gán nhãn (25 bài gán nhãn thủ công chia đều 5 thành viên thỏa `Q >= 20` gồm 1.903 mục với 1.044 cặp khớp trong `labels/manual_labels_reviewed.jsonl` và 2.997 bài gán nhãn tự động gồm 162.424 mục, tổng cộng 164.327 dòng trong bảng `predictions` từ 6,27 triệu cặp ứng viên) giúp cả LightGBM xếp hạng và Logistic Regression dẫn đầu với MRR@5 = 0,9974 trên tập kiểm thử cố định 10 bài (`|Q| = 194/577`, khoảng tin cậy 95% `[0,9953; 1,0000]`, Recall@1 = 99,48%, Recall@5 = 100%; vượt mô hình cơ sở quy tắc 0,9356 tới +0,0619 và Random Forest 0,9871; quy đổi trên toàn bộ 577 dòng bằng 0,3354). Trên kiểm thử suy giảm siêu dữ liệu `.bbl` của tập kiểm thử (`S2: 0,9974`, `S3: 0,9974`) và kiểm định chéo 5 phần ở kịch bản S2 (`0,9968 ± 0,0024`), LightGBM (A3, 25 biến) giữ độ ổn định cao nhất; riêng kịch bản S3 ẩn hoàn toàn tiêu đề trên kiểm định chéo 5 phần (`|Q| = 1.044`), các khoảng tin cậy 95% giao nhau (từ `0,9645` đến `0,9888`) với A3 đạt Recall@5 đồng hạng nhất cùng Random Forest (99,84%, tăng dần từ A1 99,43% qua A2 99,62% lên A3 99,84%), còn Random Forest (`0,9812`) và A2 (`0,9813`) nhỉnh nhẹ ở điểm trung bình MRR@5 so với A3 (`0,9793`).
             - **Bộ dữ liệu 6 bảng Parquet trên Hugging Face (38 phân mảnh, 39.361.068 dòng, 3,92 GiB)**: Xuất bản tại [nquocdat06/arxiv-harvester-data](https://huggingface.co/datasets/nquocdat06/arxiv-harvester-data) (và 5 gói cá nhân theo thành viên). Như đã đối chiếu tại Bảng 8.4, việc gộp 75.000 tệp Parquet nhỏ của M2 (3,89 GiB thuần; 3,93 GiB nếu tính cả 3 tệp JSON quản trị trong thư mục `parsed/`) thành 35 phân mảnh lớn nén Snappy giúp giảm 55,33 MiB chi phí lưu trữ, nên trọn bộ 6 bảng (`papers`, `references`, `elements`, `hierarchy`, `bibtex`, `predictions` 5,56 MiB) có tổng dung lượng 3,92 GiB (4.209.114.060 byte).
-            - **Mã nguồn và notebook phân tích M3**: Xem tại [NguyenQuocDat06-AI/arxiv-harvester](https://github.com/NguyenQuocDat06-AI/arxiv-harvester) và [`docs/09_m3_feature_eda_and_matching.ipynb`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/docs/09_m3_feature_eda_and_matching.ipynb).
+            - **Mã nguồn và sổ tay thực nghiệm M3**: Xem tại [NguyenQuocDat06-AI/arxiv-harvester](https://github.com/NguyenQuocDat06-AI/arxiv-harvester) và [`docs/09_m3_feature_eda_and_matching.ipynb`](https://github.com/NguyenQuocDat06-AI/arxiv-harvester/blob/main/docs/09_m3_feature_eda_and_matching.ipynb).
             ```
             """),
             ref_cell("M2", (
@@ -2362,16 +2362,16 @@ def chapter_builders(summary: dict | None = None):
             python -m pip install -r requirements.txt
             jupyter-book build . --all -W
 
-            # Cách 2: Sinh lại toàn bộ mã nguồn Book từ kho mã nguồn chính (nhánh main)
+            # Cách 2: Sinh lại toàn bộ mã nguồn Jupyter Book từ kho mã nguồn chính (nhánh main)
             git clone https://github.com/NguyenQuocDat06-AI/arxiv-harvester.git
             cd arxiv-harvester
             python -m pip install -e ".[report]"
             python tools/build_team_25000_book.py --workspace build/m2_workspace --output build/m2_book_staging --build
             ```
 
-            ## A.2. Tái lập thu thập dữ liệu Milestone 1 (CLI và Google Colab CPU-only)
+            ## A.2. Tái lập thu thập dữ liệu Milestone 1 (dòng lệnh và Google Colab chỉ dùng CPU)
 
-            Trên máy cục bộ hoặc máy ảo Google Colab CPU-only (`colab_crawler.ipynb`, `kaggle_crawler.ipynb`, `tools/m1_colab_tri_resume.py`), cài đặt gói bằng `pip install -e .` để sử dụng các lệnh dòng lệnh:
+            Trên máy cục bộ hoặc máy ảo Google Colab chỉ dùng CPU (`colab_crawler.ipynb`, `kaggle_crawler.ipynb`, `tools/m1_colab_tri_resume.py`), cài đặt gói bằng `pip install -e .` để sử dụng các lệnh dòng lệnh:
 
             ```bash
             # 1. Thu thập đa phiên bản và trích dẫn cho dải mã arXiv của một thành viên (hỗ trợ --resume)
@@ -2391,9 +2391,9 @@ def chapter_builders(summary: dict | None = None):
             python -m crawler.merge_shards --shards-dir data/shards --output-dir data/processed
             ```
 
-            ## A.3. Tái lập phân tích cấu trúc và kiểm chuẩn Milestone 2 (Google Colab CPU-only)
+            ## A.3. Tái lập phân tích cấu trúc và kiểm chuẩn Milestone 2 (Google Colab chỉ dùng CPU)
 
-            1. **Thực thi theo từng phân vùng trên Colab CPU Standard**: mở `colab_parser_full.ipynb` để chạy `tools/m2_colab_runner.py` kèm `configs/parser_roots.json`, hoặc gọi trực tiếp qua CLI:
+            1. **Thực thi theo từng phân vùng trên Google Colab tiêu chuẩn chỉ dùng CPU**: mở `colab_parser_full.ipynb` để chạy `tools/m2_colab_runner.py` kèm `configs/parser_roots.json`, hoặc gọi trực tiếp qua dòng lệnh:
 
             ```bash
             arxiv-parser \
@@ -2411,7 +2411,7 @@ def chapter_builders(summary: dict | None = None):
               --require-full
             ```
 
-            2. **Hợp nhất và tổng hợp thông số 25.000 bài báo**: chạy `tools/m2_team_consolidator.py` để gộp kết quả 5 thành viên, kiểm chuẩn toàn vẹn 5 bảng bằng SQLite (`structural_valid = True`), sau đó chạy `tools/extract_book_aggregates_colab.py` (trích xuất từ các phân mảnh Parquet sang `report_summary.json`) và tổng hợp nhật ký 5 phiên Google Colab Standard CPU-only (**Python 3.13.18**, Linux x86_64, 2 vCPU, 12.975,52 MiB RAM) qua `src/crawler/benchmark_sessions.py`.
+            2. **Hợp nhất và tổng hợp thông số 25.000 bài báo**: chạy `tools/m2_team_consolidator.py` để gộp kết quả 5 thành viên, kiểm chuẩn toàn vẹn 5 bảng bằng SQLite (`structural_valid = True`), sau đó chạy `tools/extract_book_aggregates_colab.py` (trích xuất từ các phân mảnh Parquet sang `report_summary.json`) và tổng hợp nhật ký 5 phiên Google Colab tiêu chuẩn chỉ dùng CPU (**Python 3.13.18**, Linux x86_64, 2 vCPU, 12.975,52 MiB RAM) qua `src/crawler/benchmark_sessions.py`.
             """),
             plot_cell(COMMON_CELL),
             demo_code(r"""
@@ -2449,16 +2449,16 @@ def chapter_builders(summary: dict | None = None):
             plot_cell(r"""
             sa = m1["source_audit"]
             rows = [
-                ("M1", "Khám phá đủ dải mã của 5 thành viên và tích hợp OAI-PMH 2025", "Đạt 25.000 / 25.000 bài (0 trùng chéo)", "Sử dụng oaipmh.arxiv.org và chạy bù --resume trên Colab CPU cho phân vùng TRI (24120470)"),
+                ("M1", "Khám phá đủ dải mã của 5 thành viên và tích hợp OAI-PMH 2025", "Đạt 25.000 / 25.000 bài (0 trùng chéo)", "Sử dụng oaipmh.arxiv.org và chạy bù --resume trên Google Colab chỉ dùng CPU cho phân vùng TRI (24120470)"),
                 ("M1", "Tải nguồn đa phiên bản, lọc ảnh và kiểm toán độc lập", f"{fmt_int(m1['source_verified'])} / {fmt_int(scope['versions'])} phiên bản xác minh", f"Giảm 89,30% dung lượng (byte); còn 11 phiên bản chờ từ TRIET và {fmt_int(sa.get('not_found_verified', 0))} bản HTTP 404"),
-                ("M1", "Thu thập trích dẫn S2 theo lô/phân trang và xuất bảng chuẩn", f"{fmt_int(m1['verified_reference_papers'])} / {fmt_int(scope['papers'])} bài S2 xác minh", f"{fmt_int(m1['working_reference_rows'])} dòng working (0 mồ côi) và {fmt_int(m1['arxiv_reference_rows'])} cạnh có đích arXiv"),
-                ("M1", "Đo đầy đủ 7 chỉ số hiệu năng trình thu thập trên Colab CPU", "Đạt đủ 7/7 chỉ số bắt buộc", "Trung bình 8,06s/bài (4 phiên đầy đủ) và 8,35s/bài (đủ 25.000 bài); Peak RSS 1.227,73 MiB"),
-                ("M2", "Gom tệp đa nguồn và phân giải nhiều tệp gốc biên dịch", "Xác định thêm 1.706 bản đa tệp nhờ đối sánh tiêu đề", "26 phiên bản thiếu \\documentclass; 271 phiên bản chứa biến macro trong đường dẫn \\input"),
+                ("M1", "Thu thập trích dẫn S2 theo lô/phân trang và xuất bảng chuẩn", f"{fmt_int(m1['verified_reference_papers'])} / {fmt_int(scope['papers'])} bài S2 xác minh", f"{fmt_int(m1['working_reference_rows'])} dòng tầng trung gian (0 mồ côi) và {fmt_int(m1['arxiv_reference_rows'])} cạnh có đích arXiv"),
+                ("M1", "Đo đầy đủ 7 chỉ số hiệu năng trình thu thập trên Google Colab chỉ dùng CPU", "Đạt đủ 7/7 chỉ số bắt buộc", "Trung bình 8,06s/bài (4 phiên đầy đủ) và 8,35s/bài (đủ 25.000 bài); RAM đỉnh 1.227,73 MiB"),
+                ("M2", "Gom tệp đa nguồn và phân giải nhiều tệp gốc biên dịch", "Xác định thêm 1.706 bản đa tệp nhờ đối sánh tiêu đề", "26 phiên bản thiếu \\documentclass; 271 phiên bản chứa lệnh tự định nghĩa trong đường dẫn \\input"),
                 ("M2", "Xây dựng cây phân cấp (sentence, formula, figure, list)", "97,34% phiên bản có TeX dựng được cây hợp lệ (13 loại kind)", "791 phiên bản (9.087 lượt cảnh báo) đặt \\item trong môi trường tự định nghĩa được giữ ở mức partial"),
-                ("M2", "Quy ước thiết kế nút paragraph và khử trùng trong phiên bản", "Giữ nguyên schema 3 bảng M2 3,84 GiB (5 bảng M1+M2 là 3,91 GiB)", "Giới hạn đã kiểm chứng: (1) tiêu đề \\paragraph{} dùng chung kind='paragraph' với đoạn văn thường; (2) khử trùng theo (kind, content) dùng chung một element_id cho các đoạn trùng hệt nhau trong cùng phiên bản và không tách cột sibling_order trong hierarchy"),
+                ("M2", "Quy ước thiết kế nút paragraph và khử trùng trong phiên bản", "Giữ nguyên cấu trúc 3 bảng M2 3,84 GiB (5 bảng M1+M2 là 3,91 GiB)", "Giới hạn đã kiểm chứng: (1) tiêu đề \\paragraph{} dùng chung kind='paragraph' với đoạn văn thường; (2) khử trùng theo (kind, content) dùng chung một element_id cho các đoạn trùng hệt nhau trong cùng phiên bản và không tách cột sibling_order trong hierarchy"),
                 ("M2", "Chuẩn hóa LaTeX/toán học và khử trùng hai tầng", f"Elements -{fmt_pct(m2['deduplication']['elements']['reduction_rate'], 2, True)}; BibTeX -{fmt_pct(m2['deduplication']['bibtex']['reduction_rate'], 2, True)}", "Giảm 46,95% elements và 50,41% bibtex trên nhóm bài đa phiên bản; giữ .bbl và đồng bộ khóa \\cite{}"),
                 ("M2", "Kiểm chuẩn 5 bảng ngoài bộ nhớ bằng chỉ mục SQLite", "structural_valid = True (0 lỗi)", f"Elements {fmt_int(m2['rows']['elements'])}; Hierarchy {fmt_int(m2['rows']['hierarchy'])}; BibTeX {fmt_int(m2['rows']['bibtex'])}"),
-                ("M2", "Đo hiệu năng 5 phiên độc lập trên Google Colab CPU-only", "Đạt 5/5 phiên chạy mới (reused = 0)", f"Tổng {fmt_num(bench['totals']['total_profiler_sec'], 2)}s ({fmt_num(bench['totals']['avg_sec_per_unique_publication'], 4)}s/bài); Peak RSS {fmt_num(bench['totals']['max_session_peak_rss_mib'], 2)} MiB"),
+                ("M2", "Đo hiệu năng 5 phiên độc lập trên Google Colab chỉ dùng CPU", "Đạt 5/5 phiên chạy mới hoàn toàn (reused = 0)", f"Tổng {fmt_num(bench['totals']['total_profiler_sec'], 2)}s ({fmt_num(bench['totals']['avg_sec_per_unique_publication'], 4)}s/bài); RAM đỉnh {fmt_num(bench['totals']['max_session_peak_rss_mib'], 2)} MiB"),
                 ("Book", "Báo cáo thực thi động bằng Tiếng Việt trên GitHub Pages", "Biên dịch --all -W đạt 0 cảnh báo", "Thực thi trực tiếp mã nguồn parser, bảng biểu chuẩn học thuật và biểu đồ trực quan ở cùng địa chỉ URL cố định"),
             ]
             display(style_table(
@@ -2883,22 +2883,22 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     - Nhóm arXiv Harvester. (2026a). *arXiv Harvester: Mã nguồn thu thập đa phiên bản, phân tích cấu trúc LaTeX và khớp trích dẫn BibTeX trên 25.000 bài báo* [Kho mã nguồn]. GitHub. {SOURCE_REPO}/tree/main
     - Nhóm arXiv Harvester. (2026b). *Bảng phân công nhiệm vụ và đóng góp của 5 thành viên*. GitHub. {SOURCE_REPO}/blob/main/README.md#team--contributors
     - Nhóm arXiv Harvester. (2026c). *Báo cáo kỹ thuật Milestone 1 và Milestone 2 trên 25.000 bài báo* [Jupyter Book]. GitHub Pages. {BOOK_URL}
-    - Nhóm arXiv Harvester. (2026d). *arXiv Harvester Data: Bộ dữ liệu 6 bảng Parquet trên 25.000 bài báo (M1 - M3)* [Bộ dữ liệu công khai]. Hugging Face. {HF_REPO}
+    - Nhóm arXiv Harvester. (2026d). *arXiv Harvester Data: Bộ dữ liệu 6 bảng Parquet trên 25.000 bài báo (M1 đến M3)* [Bộ dữ liệu công khai]. Hugging Face. {HF_REPO}
     """).strip() + "\n", encoding="utf-8")
 
-    # Chương 13: Phụ lục C - Giải trình hướng dẫn QA của giảng viên (2 tab gid=0 và gid=1696475180)
+    # Chương 13: Phụ lục C - Giải trình giải đáp thắc mắc của giảng viên (2 tab gid=0 và gid=1696475180)
     (output / "chapters/13_teacher_qa.md").write_text(dedent(f"""
-    # Phụ lục C: Giải trình hướng dẫn QA của giảng viên
+    # Phụ lục C: Giải trình giải đáp thắc mắc của giảng viên
 
-    Nguồn đối chiếu: [Bảng giải đáp thắc mắc QA Replies 2627-1]({QA_URL}). Trong bảng tính gốc, dòng 1 là tiêu đề cột (`STT | Câu hỏi và thắc mắc | Phản hồi`), do đó câu hỏi có thứ tự `STT = k` nằm ở dòng `k + 1` và các liên kết dưới đây trỏ trực tiếp tới vùng ô `A...:C...` tương ứng.
+    Nguồn đối chiếu: [Bảng giải đáp thắc mắc của giảng viên (học kỳ 2627-1)]({QA_URL}). Trong bảng tính gốc, dòng 1 là tiêu đề cột (`STT | Câu hỏi và thắc mắc | Phản hồi`), do đó câu hỏi có thứ tự `STT = k` nằm ở dòng `k + 1` và các liên kết dưới đây trỏ trực tiếp tới vùng ô `A...:C...` tương ứng.
 
     ## C.1. Các hướng dẫn thuộc Milestone 1 (`gid=0`)
 
     | Câu hỏi đối chiếu | Nội dung hướng dẫn của giảng viên | Giải pháp thực hiện và số liệu của nhóm | Chương trình bày |
     |---|---|---|---|
-    | [M1 - STT 1 & 5]({QA_URL}#gid=0&range=A2:C6) | Thu thập đúng dải mã arXiv được cấp cho từng thành viên (không lọc theo chuyên ngành); khuyến khích dùng chung mã nguồn cho cả nhóm để tiết kiệm tài nguyên. | Thu thập đủ 25.000 mã arXiv của 5 thành viên (0 trùng chéo), vận hành chung một codebase (`src/crawler/`) và hợp nhất qua `merge_shards.py`. | Tổng quan M1, 1.1 |
+    | [M1 - STT 1 & 5]({QA_URL}#gid=0&range=A2:C6) | Thu thập đúng dải mã arXiv được cấp cho từng thành viên (không lọc theo chuyên ngành); khuyến khích dùng chung mã nguồn cho cả nhóm để tiết kiệm tài nguyên. | Thu thập đủ 25.000 mã arXiv của 5 thành viên (0 trùng chéo), vận hành chung một bộ mã nguồn (`src/crawler/`) và hợp nhất qua `merge_shards.py`. | Tổng quan M1, 1.1 |
     | [M1 - STT 6 & 16]({QA_URL}#gid=0&range=A7:D7) ([dòng 17]({QA_URL}#gid=0&range=A17:C17)) | Giữ nguyên một địa chỉ URL Jupyter Book cố định cho cả M1 và M2 (bố cục gồm 2 phần chính tương ứng M1 và M2); được tiếp tục cập nhật hoàn thiện đến hạn nộp Poster. | Duy trì cố định địa chỉ `{BOOK_URL}` xuyên suốt từ bản tiến độ ban đầu lên đủ 25.000 bài báo, giữ nguyên cấu trúc các chương M1 và M2. | Trang chủ, Toàn sách |
-    | [M1 - STT 9, 12, 13 & 15]({QA_URL}#gid=0&range=A10:C16) | Thông số thời gian chạy, RAM và đĩa phải đo trên Google Colab CPU-only trên trọn bộ dữ liệu nhóm; thời gian chờ/thử lại tính vào tổng thời gian chạy; được chia nhiều phiên kèm nhật ký đối chiếu. | Cả M1 và M2 đều đo trên Google Colab CPU-only; M2 chạy 5 phiên độc lập không gối giờ (`reused = 0`), tổng hợp qua `benchmark_sessions.py` (18.692,09 giây, Peak RSS 845,34 MiB). | Chương 1.5, 2.3 |
+    | [M1 - STT 9, 12, 13 & 15]({QA_URL}#gid=0&range=A10:C16) | Thông số thời gian chạy, RAM và đĩa phải đo trên Google Colab chỉ dùng CPU trên trọn bộ dữ liệu nhóm; thời gian chờ/thử lại tính vào tổng thời gian chạy; được chia nhiều phiên kèm nhật ký đối chiếu. | Cả M1 và M2 đều đo trên Google Colab chỉ dùng CPU; M2 chạy 5 phiên độc lập không gối giờ, chạy mới hoàn toàn (`reused = 0`), tổng hợp qua `benchmark_sessions.py` (18.692,09 giây, RAM đỉnh 845,34 MiB). | Chương 1.5, 2.3 |
     | [M1 - STT 11 & dòng 27]({QA_URL}#gid=0&range=A12:C12) ([dòng 27]({QA_URL}#gid=0&range=A27:C27)) | Cho phép chạy bù nhiều lượt để nâng độ phủ; khuyến nghị tính thời gian nghỉ tối thiểu 3 giây sau khi tải xong yêu cầu trước để tránh bị chặn IP. | Tách khóa nhịp arXiv (nghỉ tối thiểu 3,0 giây sau mỗi lượt tải) khỏi lô Semantic Scholar, hỗ trợ nối tiếp HTTP `Range` và chạy bù `--resume` cho phân vùng TRI đủ 5.000/5.000 bài. | Chương 1.2, 1.5 |
     | [M1 - STT 14 & 21]({QA_URL}#gid=0&range=A15:C15) ([dòng 22]({QA_URL}#gid=0&range=A22:C22)) | Chương trình Chuẩn trình bày Jupyter Book bằng Tiếng Việt, bố cục rõ ràng trên GitHub Pages và ghi đầy đủ họ tên các thành viên. | Toàn bộ nội dung, bảng số liệu, biểu đồ và phụ lục được biên soạn bằng Tiếng Việt, kèm bảng phân công chi tiết của 5 thành viên tại trang chủ. | Trang chủ, Toàn sách |
     | [M1 - STT 18]({QA_URL}#gid=0&range=A19:C19) | Với bài thiếu `.bib` và `\\bibitem` trong `.tex` nhưng có tệp `.bbl`, nhóm giữ lại `.bbl` và chuyển đổi sang định dạng BibTeX để bảo toàn nguồn tham khảo. | Danh sách lọc của trình tải nguồn giữ `.tex`, `.bib` và `.bbl`; ở M2, `bibliography.py` phân tích trực tiếp các mục `\\bibitem` trong tệp `.bbl` để hợp nhất xuyên phiên bản. | Chương 1.2, 2.2 |
@@ -2909,7 +2909,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
 
     | Câu hỏi đối chiếu | Nội dung hướng dẫn của giảng viên | Giải pháp thực hiện và số liệu của nhóm | Chương trình bày |
     |---|---|---|---|
-    | [M2 - STT 1]({QA_URL}#gid=1696475180&range=A2:C2) | Tiêu chí Interactivity của Jupyter Book đánh giá khả năng trực quan hóa rõ ràng và hỗ trợ tra cứu thông tin hợp lý tùy theo loại dữ liệu thống kê. | Toàn bộ bảng biểu và đồ thị được thực thi động khi biên dịch (`execute_notebooks: force` dưới cờ `-W`), kết hợp các đoạn mã minh họa chạy trực tiếp trên thư viện `parser` có thể mở xem chi tiết, tra cứu toàn văn tiếng Việt trên trình duyệt và liên kết trực tiếp với trình xem dữ liệu (Dataset Viewer) trên Hugging Face. | Chương 2.1, 2.2, Phụ lục A |
+    | [M2 - STT 1]({QA_URL}#gid=1696475180&range=A2:C2) | Tiêu chí tính tương tác của Jupyter Book đánh giá khả năng trực quan hóa rõ ràng và hỗ trợ tra cứu thông tin hợp lý tùy theo loại dữ liệu thống kê. | Toàn bộ bảng biểu và đồ thị được thực thi động khi biên dịch (`execute_notebooks: force` dưới cờ `-W`), kết hợp các đoạn mã minh họa chạy trực tiếp trên thư viện `parser` có thể mở xem chi tiết, tra cứu toàn văn tiếng Việt trên trình duyệt và liên kết trực tiếp với trình xem dữ liệu trên Hugging Face. | Chương 2.1, 2.2, Phụ lục A |
     | [M2 - STT 2]({QA_URL}#gid=1696475180&range=A3:C3) | Cho phép trình phân tích đọc tệp `.bbl` của phiên bản, chuẩn hóa thành các mục BibTeX và ghi trực tiếp vào bảng `bibtex` Parquet của M2; các tệp `.bbl` rỗng hoặc lỗi cần ghi chú rõ trong báo cáo. | `src/parser/bibliography.py` trích xuất trực tiếp các trường (`author`, `title`, `year`, `doi`, `url`, `eprint`, `journal`) từ `.bbl` vào bảng `bibtex` (1.177.293 dòng sau khử trùng); đồng thời ghi nhận rõ 621 phiên bản có tệp `.bbl` rỗng hoặc định dạng riêng trong bảng chẩn đoán. | Chương 2.2, Thảo luận |
 
     ## C.3. Các hướng dẫn thuộc Milestone 3 (`gid=1061532440`)
@@ -2917,46 +2917,46 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     | Câu hỏi đối chiếu | Nội dung hướng dẫn của giảng viên | Giải pháp thực hiện và số liệu của nhóm | Tài liệu / Sản phẩm |
     |---|---|---|---|
     | [M3 - STT 1 & 2]({QA_URL}#gid=1061532440&range=A2:C3) | Mỗi thành viên thực hiện đánh giá trên phần dữ liệu 5.000 bài thuộc dải mã đã bốc ở M1; gộp mã nguồn chung và tách gói dữ liệu riêng theo thành viên nếu nộp trên Hugging Face cá nhân. | Nhóm huấn luyện trên dải hợp nhất 25.000 bài (5 thành viên x 5.000 bài), phát hành trọn bộ 6 bảng tại Hugging Face chung và tách 5 gói cá nhân độc lập (`build/hf_member_datasets/2412*`) bảo toàn đủ 6 bảng. | `tools/split_hf_by_member.py`, Poster Mục 4 |
-    | [M3 - STT 4]({QA_URL}#gid=1061532440&range=A5:C5) | Tập Manual cần đủ ít nhất 20 cặp khớp hợp lệ mỗi bài báo; không đưa các mục `null` ngoài arXiv vào mẫu số $\\lvert Q \\rvert$ khi tính MRR@5; có thể đọc trực tiếp dữ liệu M1+M2 cục bộ không cần tải lại HF. | Rà soát `labels/manual_labels_reviewed.jsonl` trên 25 bài ngẫu nhiên đồng đều (5 bài/người, mọi bài đều đạt `21–96` cặp dương có đích arXiv, thay bài `2407.15449` chỉ có 13 cặp dương bằng `2407.16726` có 37 cặp dương) và tính MRR@5 chính theo $\\lvert Q \\rvert$ kèm số liệu quy đổi toàn bảng. | `labels/`, README, Poster Mục 5-6 |
-    | [M3 - STT 7, 8 & 9]({QA_URL}#gid=1061532440&range=A8:C10) | Được giữ các mục `groundtruth_arxiv_id = null` trong bảng `predictions` để bảo toàn schema phẳng trên HF Viewer; nghiêm cấm dùng LLM hay pretrained model; đảm bảo đồng nhất giữa HF, Book và Poster. | Bảng `predictions` giữ nguyên tất cả mục BibTeX của 3.022 bài, sử dụng 100% học máy cổ điển (LightGBM Ranker + TF-IDF train + 25 đặc trưng gồm ngữ cảnh M2) và đồng bộ tự động từ JSON thực nghiệm sang Book, HF Dataset Card và Poster A2. | `src/matching/`, `docs/09`, Poster |
-    | [M3 - STT 10]({QA_URL}#gid=1061532440&range=A11:C11) | Cần kiểm chứng tính ổn định khi tập Test nhỏ và khi siêu dữ liệu `.bbl` bị nhiễu/rút gọn. | Bổ sung `95% Bootstrap CI` theo cụm bài báo (`n_boot = 2.000`), kiểm định chéo `5-Fold Manual CV` trên cả 25 bài và stress-test 4 kịch bản `S0–S3` kèm Ablation `A1–A3`. | `src/matching/analysis.py`, `docs/09`, Poster Mục 6 |
+    | [M3 - STT 4]({QA_URL}#gid=1061532440&range=A5:C5) | Tập gán nhãn thủ công cần đủ ít nhất 20 cặp khớp hợp lệ mỗi bài báo; không đưa các mục `null` ngoài arXiv vào mẫu số $\\lvert Q \\rvert$ khi tính MRR@5; có thể đọc trực tiếp dữ liệu M1 và M2 cục bộ không cần tải lại từ Hugging Face. | Rà soát `labels/manual_labels_reviewed.jsonl` trên 25 bài chọn ngẫu nhiên chia đều (5 bài/người, mọi bài đều đạt từ 21 đến 96 cặp dương có đích arXiv, thay bài `2407.15449` chỉ có 13 cặp dương bằng `2407.16726` có 37 cặp dương) và tính MRR@5 chính theo $\\lvert Q \\rvert$ kèm số liệu quy đổi toàn bảng. | `labels/`, README, Poster Mục 5 và 6 |
+    | [M3 - STT 7, 8 & 9]({QA_URL}#gid=1061532440&range=A8:C10) | Được giữ các mục `groundtruth_arxiv_id = null` trong bảng `predictions` để bảo toàn cấu trúc bảng phẳng trên trình xem dữ liệu Hugging Face; nghiêm cấm dùng LLM hay mô hình tiền huấn luyện; đảm bảo đồng bộ số liệu giữa Hugging Face, Jupyter Book và Poster. | Bảng `predictions` giữ nguyên tất cả mục BibTeX của 3.022 bài, sử dụng 100% học máy cổ điển (LightGBM xếp hạng kết hợp TF-IDF trên tập huấn luyện và 25 đặc trưng gồm ngữ cảnh M2) và đồng bộ tự động từ tệp JSON thực nghiệm sang Jupyter Book, thẻ mô tả bộ dữ liệu Hugging Face và Poster A2. | `src/matching/`, `docs/09`, Poster |
+    | [M3 - STT 10]({QA_URL}#gid=1061532440&range=A11:C11) | Cần kiểm chứng tính ổn định khi tập kiểm thử nhỏ và khi siêu dữ liệu `.bbl` bị nhiễu hoặc rút gọn. | Bổ sung khoảng tin cậy 95% (Bootstrap) theo cụm bài báo (`n_boot = 2.000`), kiểm định chéo 5 phần trên cả 25 bài gán nhãn thủ công và kiểm thử suy giảm siêu dữ liệu qua 4 kịch bản từ S0 đến S3 kèm phân tích loại bỏ đặc trưng từ A1 đến A3. | `src/matching/analysis.py`, `docs/09`, Poster Mục 6 |
     """).strip() + "\n", encoding="utf-8")
 
     # Trang chủ index.md học thuật tối giản, đi thẳng vào nội dung và số liệu
     (output / "index.md").write_text(dedent(f"""
     # Báo cáo kỹ thuật: Thu thập và phân tích cấu trúc 25.000 bài báo arXiv
 
-    **Học phần:** Nhập môn Khoa học Dữ liệu (Chương trình Chuẩn) - Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM
+    **Học phần:** Nhập môn Khoa học Dữ liệu (Chương trình Chuẩn), Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM
 
-    **Quy mô thực nghiệm:** 25.000 bài báo (41.498 phiên bản, chia đều cho 5 thành viên) | **Môi trường đo kiểm:** Google Colab Standard CPU-only | **Cập nhật:** {summary['report_date']}
+    **Quy mô thực nghiệm:** 25.000 bài báo (41.498 phiên bản, chia đều cho 5 thành viên) | **Môi trường đo kiểm:** Google Colab tiêu chuẩn chỉ dùng CPU | **Cập nhật:** {summary['report_date']}
 
     Báo cáo này trình bày thiết kế hệ thống, kết quả kiểm toán dữ liệu và thông số hiệu năng của nhóm qua hai giai đoạn **Milestone 1 (Thu thập dữ liệu đa phiên bản và mạng trích dẫn)** và **Milestone 2 (Phân tích cấu trúc phân cấp LaTeX, chuẩn hóa và khử trùng xuyên phiên bản)**. Toàn bộ bảng số liệu và biểu đồ trong các chương được tính toán trực tiếp khi biên dịch Jupyter Book.
 
-    - **Kho mã nguồn hệ thống (M1 - M3):** [{SOURCE_REPO}]({SOURCE_REPO}/tree/main)
+    - **Kho mã nguồn hệ thống (M1 đến M3):** [{SOURCE_REPO}]({SOURCE_REPO}/tree/main)
     - **Bộ dữ liệu công khai 6 bảng Parquet trên Hugging Face (3,92 GiB):** [{HF_REPO}]({HF_REPO})
-    - **Notebook thực nghiệm Milestone 3 (Reference Matching):** [`docs/09_m3_feature_eda_and_matching.ipynb`]({SOURCE_REPO}/blob/main/docs/09_m3_feature_eda_and_matching.ipynb)
-    - **Văn bản đặc tả học phần:** [Milestone 1 - Crawling]({M1_STMT}) | [Milestone 2 - Parsing]({M2_STMT}) | [Milestone 3 - Matching]({M3_STMT})
+    - **Sổ tay thực nghiệm Milestone 3 (Khớp trích dẫn):** [`docs/09_m3_feature_eda_and_matching.ipynb`]({SOURCE_REPO}/blob/main/docs/09_m3_feature_eda_and_matching.ipynb)
+    - **Văn bản đặc tả học phần:** [Milestone 1: Thu thập dữ liệu]({M1_STMT}) | [Milestone 2: Phân tích cấu trúc]({M2_STMT}) | [Milestone 3: Khớp trích dẫn]({M3_STMT})
 
     ## 1. Bảng tổng hợp kết quả thực nghiệm toàn nhóm
 
     | Hạng mục kiểm định | Kết quả xác minh | Chi tiết kỹ thuật |
     |:---|---:|:---|
-    | Tổng số bài báo hợp nhất (5 thành viên) | 25.000 / 25.000 | Không trùng lặp chéo; đã hoàn tất chạy bù `--resume` trên Colab CPU cho phân vùng 24120470 |
+    | Tổng số bài báo hợp nhất (5 thành viên) | 25.000 / 25.000 | Không trùng lặp chéo; đã hoàn tất chạy bù `--resume` trên Google Colab chỉ dùng CPU cho phân vùng 24120470 |
     | Tổng số phiên bản và nguồn đã kiểm toán (M1) | 41.487 / 41.498 | 38.554 bản có TeX (92,91%); 2.764 bản chỉ có PDF hoặc thiếu `.tex`; 169 bản HTTP 404 |
     | Giảm dung lượng nhờ lọc tệp nhị phân khi giải nén | -89,30% | Trung bình từ 9.944.811,28 byte xuống 1.064.255,92 byte/bài; kho nguồn sạch 22,72 GiB |
-    | Mạng lưới trích dẫn M1 (`working` / `references`) | 976.351 / 456.149 | 0 trích dẫn mồ côi; trung bình 38,92 trích dẫn/bài trên 24.277 bài S2 xác minh |
-    | Hiệu năng trình thu thập M1 trên Colab CPU-only | 8,06 - 8,35 giây/bài | Đỉnh bộ nhớ RAM 1.227,73 MiB (trung bình gia quyền 686,54 MiB); khám phá danh mục 2.094,9 - 2.141,0 giây |
+    | Mạng lưới trích dẫn M1 (tầng trung gian `working` / bảng `references`) | 976.351 / 456.149 | 0 trích dẫn mồ côi; trung bình 38,92 trích dẫn/bài trên 24.277 bài S2 xác minh |
+    | Hiệu năng trình thu thập M1 trên Google Colab chỉ dùng CPU | 8,06 đến 8,35 giây/bài | RAM đỉnh 1.227,73 MiB (RAM trung bình gia quyền 686,54 MiB); khám phá danh mục từ 2.094,9 đến 2.141,0 giây |
     | Kết quả phân tích cây cấu trúc M2 trên nguồn TeX | 37.528 / 38.554 | 33.025 bản `success` (85,66%) và 4.503 bản `partial` (11,68%), tổng cộng 97,34% dựng được cây |
     | Quy mô 3 bảng M2 sau khử trùng xuyên phiên bản | 38.715.592 dòng | `elements`: 15.006.000 (-35,04%); `hierarchy`: 22.532.299; `bibtex`: 1.177.293 (-35,83%) |
     | Kiểm chuẩn cấu trúc 5 bảng (`validate_project`) | `True` (0 lỗi) | Đối soát toàn vẹn khóa chính, khóa ngoại xuyên bảng và tính phi chu trình DAG bằng SQLite |
-    | Hiệu năng trình phân tích M2 trên Colab CPU-only | 18.692,09 giây | 5 giờ 11 phút 32 giây (0,7477 giây/bài, 5 phiên độc lập); Peak RSS 845,34 MiB (trung bình 240,00 MiB) |
+    | Hiệu năng trình phân tích M2 trên Google Colab chỉ dùng CPU | 18.692,09 giây | 5 giờ 11 phút 32 giây (0,7477 giây/bài, 5 phiên độc lập); RAM đỉnh 845,34 MiB (trung bình 240,00 MiB) |
     | Dung lượng lưu trữ đầu ra (`parsed/` M2 / HF 6 bảng) | 3,93 GiB / 3,92 GiB | Đối chiếu chi tiết giữa các bậc đóng gói ngay bên dưới |
 
     ```{'{'}note{'}'}
     **Đối chiếu dung lượng lưu trữ và liên kết sang Milestone 3:**
     - **3,89 GiB** (4.179.768.447 byte): Tổng dung lượng 75.000 tệp Parquet thuần của M2 (`elements`, `hierarchy`, `bibtex`) cộng gộp từ 5 phiên thành viên.
     - **3,93 GiB** (4.215.352.479 byte): Dung lượng thư mục `parsed/` hợp nhất toàn nhóm ở M2 (cộng thêm 35.584.032 byte của ba tệp JSON quản trị `manifest.json`, `stats.json`, `project_validation.json`).
-    - **3,92 GiB** (4.209.114.060 byte, 38 phân mảnh, 39.361.068 dòng): Dung lượng trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (`papers`, `references`, `elements`, `hierarchy`, `bibtex` và bảng `predictions` gồm 164.327 dòng / 5,56 MiB của Milestone 3 với kết quả LightGBM Ranker đạt MRR@5 = 0,9974 trên `|Q| = 194` cặp khớp tập Test, `CI95 [0,9953; 1,0000]`, quy đổi toàn bảng `0,3354`) sau khi gộp thành các phân mảnh nén Snappy.
+    - **3,92 GiB** (4.209.114.060 byte, 38 phân mảnh, 39.361.068 dòng): Dung lượng trọn bộ 6 bảng Parquet xuất bản trên Hugging Face (`papers`, `references`, `elements`, `hierarchy`, `bibtex` và bảng `predictions` gồm 164.327 dòng / 5,56 MiB của Milestone 3 với kết quả LightGBM xếp hạng đạt MRR@5 = 0,9974 trên `|Q| = 194` cặp khớp của tập kiểm thử, khoảng tin cậy 95% `[0,9953; 1,0000]`, quy đổi toàn bảng `0,3354`) sau khi gộp thành các phân mảnh nén Snappy.
     ```
 
     ## 2. Nhóm thực hiện và phân công phụ trách
@@ -2966,14 +2966,14 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     | **Nguyễn Quốc Đạt** | 24120282 | [@NguyenQuocDat06-AI](https://github.com/NguyenQuocDat06-AI) | 2412.18848 - 2501.02641 | Khám phá danh mục, lịch sử phiên bản, chính sách truy vấn, CI và tài liệu |
     | **Nguyễn Đình Tuấn** | 24120237 | [@tuan0306](https://github.com/tuan0306) | 2502.03235 - 2502.08234 | Tải nguồn đa phiên bản, nối tiếp HTTP Range, kiểm toán nguồn, sao lưu và mô hình M3 |
     | **Trần Nguyên Tân** | 24120438 | [@nguyentan10052006-cmyk](https://github.com/nguyentan10052006-cmyk) | 2407.12839 - 2407.17838 | Truy vấn lô Semantic Scholar, tải bù trích dẫn, tiền xử lý và gán nhãn M3 |
-    | **Dương Phan Minh Trí** | 24120470 | [@takryudor](https://github.com/takryudor) | 2406.17938 - 2407.02838 | Thiết kế schema Parquet, hợp nhất phân vùng, trình phân tích LaTeX/BibTeX và đặc trưng M3 |
+    | **Dương Phan Minh Trí** | 24120470 | [@takryudor](https://github.com/takryudor) | 2406.17938 - 2407.02838 | Thiết kế cấu trúc bảng Parquet, hợp nhất phân vùng, trình phân tích LaTeX/BibTeX và đặc trưng M3 |
     | **Trịnh Vỹ Triết** | 24120474 | [@AIVIETNAM-AIO-Triet-Descartes](https://github.com/AIVIETNAM-AIO-Triet-Descartes) | 2406.12938 - 2406.17937 | Giao diện dòng lệnh, điều phối chạy Colab/Kaggle, đo tài nguyên, Jupyter Book và đóng gói HF |
 
     ## 3. Cấu trúc nội dung báo cáo
 
-    1. **Phần 1 - Milestone 1 (Thu thập dữ liệu)**: [Tổng quan M1](chapters/00_m1_overview.ipynb), [1.1. Khám phá danh mục và lịch sử phiên bản](chapters/01_discovery_and_versions.ipynb), [1.2. Tải nguồn và lọc tệp nhị phân](chapters/02_source_download_and_cleaning.ipynb), [1.3. Thu thập tài liệu tham khảo Semantic Scholar](chapters/03_reference_extraction.ipynb), [1.4. Mô hình 5 bảng và kiểm chuẩn](chapters/04_schema_and_data_quality.ipynb), [1.5. Đánh giá hiệu năng M1 trên Colab CPU](chapters/05_performance_benchmark.ipynb).
-    2. **Phần 2 - Milestone 2 (Phân tích và chuẩn hóa)**: [Tổng quan M2](chapters/00_m2_overview.ipynb), [2.1. Gom tệp nguồn và dựng cây phân cấp](chapters/06_parsing_and_hierarchy.ipynb), [2.2. Chuẩn hóa văn bản/toán học và khử trùng](chapters/07_standardization_and_deduplication.ipynb), [2.3. Đánh giá hiệu năng M2 trên Colab CPU](chapters/08_parser_benchmark.ipynb).
-    3. **Phần 3 - Tổng hợp và phụ lục**: [Thảo luận, phân tích lỗi và kết luận](chapters/12_discussion_and_conclusion.ipynb), [Phụ lục A: Tái lập thực nghiệm](chapters/09_reproducibility.ipynb), [Phụ lục B: Đối chiếu yêu cầu và giới hạn](chapters/10_requirements_and_limitations.ipynb), [Phụ lục C: Giải trình hướng dẫn QA](chapters/13_teacher_qa.md), [Tài liệu tham khảo](chapters/11_references.md).
+    1. **Phần 1: Milestone 1 (Thu thập dữ liệu)**: [Tổng quan M1](chapters/00_m1_overview.ipynb), [1.1. Khám phá danh mục và lịch sử phiên bản](chapters/01_discovery_and_versions.ipynb), [1.2. Tải nguồn và lọc tệp nhị phân](chapters/02_source_download_and_cleaning.ipynb), [1.3. Thu thập tài liệu tham khảo Semantic Scholar](chapters/03_reference_extraction.ipynb), [1.4. Mô hình 5 bảng và kiểm chuẩn](chapters/04_schema_and_data_quality.ipynb), [1.5. Đánh giá hiệu năng M1 trên Colab chỉ dùng CPU](chapters/05_performance_benchmark.ipynb).
+    2. **Phần 2: Milestone 2 (Phân tích và chuẩn hóa)**: [Tổng quan M2](chapters/00_m2_overview.ipynb), [2.1. Gom tệp nguồn và dựng cây phân cấp](chapters/06_parsing_and_hierarchy.ipynb), [2.2. Chuẩn hóa văn bản/toán học và khử trùng](chapters/07_standardization_and_deduplication.ipynb), [2.3. Đánh giá hiệu năng M2 trên Colab chỉ dùng CPU](chapters/08_parser_benchmark.ipynb).
+    3. **Phần 3: Tổng hợp và phụ lục**: [Thảo luận, phân tích lỗi và kết luận](chapters/12_discussion_and_conclusion.ipynb), [Phụ lục A: Tái lập thực nghiệm](chapters/09_reproducibility.ipynb), [Phụ lục B: Đối chiếu yêu cầu và giới hạn](chapters/10_requirements_and_limitations.ipynb), [Phụ lục C: Giải trình giải đáp thắc mắc](chapters/13_teacher_qa.md), [Tài liệu tham khảo](chapters/11_references.md).
     """).strip() + "\n", encoding="utf-8")
 
     # Mục lục rõ ràng, giữ nguyên 100% đường dẫn chapters/*.html
@@ -2981,7 +2981,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     format: jb-book
     root: index
     parts:
-      - caption: "Phần 1: Milestone 1 - Thu thập dữ liệu"
+      - caption: "Phần 1: Milestone 1 (Thu thập dữ liệu)"
         chapters:
           - file: chapters/00_m1_overview
             title: "Tổng quan Milestone 1"
@@ -2994,9 +2994,9 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
           - file: chapters/04_schema_and_data_quality
             title: "1.4. Mô hình 5 bảng và kiểm chuẩn"
           - file: chapters/05_performance_benchmark
-            title: "1.5. Hiệu năng M1 (Colab CPU)"
+            title: "1.5. Hiệu năng M1 (Colab chỉ dùng CPU)"
 
-      - caption: "Phần 2: Milestone 2 - Phân tích và chuẩn hóa"
+      - caption: "Phần 2: Milestone 2 (Phân tích và chuẩn hóa)"
         chapters:
           - file: chapters/00_m2_overview
             title: "Tổng quan Milestone 2"
@@ -3005,7 +3005,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
           - file: chapters/07_standardization_and_deduplication
             title: "2.2. Chuẩn hóa LaTeX và khử trùng"
           - file: chapters/08_parser_benchmark
-            title: "2.3. Hiệu năng M2 (Colab CPU)"
+            title: "2.3. Hiệu năng M2 (Colab chỉ dùng CPU)"
 
       - caption: "Phần 3: Tổng hợp và phụ lục"
         chapters:
@@ -3016,13 +3016,13 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
           - file: chapters/10_requirements_and_limitations
             title: "Phụ lục B: Đối chiếu yêu cầu"
           - file: chapters/13_teacher_qa
-            title: "Phụ lục C: Giải trình QA"
+            title: "Phụ lục C: Giải trình thắc mắc"
           - file: chapters/11_references
             title: "Tài liệu tham khảo"
     """).strip() + "\n", encoding="utf-8")
 
     (output / "_config.yml").write_text(dedent(f"""
-    title: "arXiv Harvester - Báo cáo kỹ thuật M1 & M2"
+    title: "arXiv Harvester: Báo cáo kỹ thuật M1 và M2"
     author: "Nhóm arXiv Harvester (ĐHKHTN, ĐHQG-HCM)"
     copyright: "2026 - Nhóm arXiv Harvester, Nhập môn Khoa học Dữ liệu"
 
@@ -3046,7 +3046,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
       baseurl: {BOOK_URL}
       extra_footer: |
         <div class="ah-footer-note">
-          Quy mô: 25.000 bài báo (41.498 phiên bản) trên Google Colab CPU-only |
+          Quy mô: 25.000 bài báo (41.498 phiên bản) trên Google Colab chỉ dùng CPU |
           Mã nguồn: <a href="{SOURCE_REPO}" target="_blank" rel="noopener">arxiv-harvester</a> |
           Dữ liệu: <a href="{HF_REPO}" target="_blank" rel="noopener">Hugging Face (3,92 GiB)</a>
         </div>
@@ -3108,7 +3108,7 @@ def write_book(workspace: Path, output: Path, do_build: bool = False) -> Path:
     # Báo cáo kỹ thuật Jupyter Book M1 & M2 (25.000 bài báo)
 
     - **Địa chỉ xuất bản cố định:** {BOOK_URL}
-    - **Kho mã nguồn hệ thống (M1 - M3):** {SOURCE_REPO}
+    - **Kho mã nguồn hệ thống (M1 đến M3):** {SOURCE_REPO}
     - **Bộ dữ liệu 6 bảng Parquet trên Hugging Face (3,92 GiB):** {HF_REPO}
 
     ```bash

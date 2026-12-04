@@ -132,10 +132,10 @@ def _write_sharded_table(
 TABLE_DESCRIPTIONS: dict[str, str] = {
     "papers": "Khóa `arxiv_id`; tiêu đề, danh sách tác giả, ngày nộp các phiên bản và nơi công bố (M1)",
     "references": "Khóa `(arxiv_id, ref_arxiv_id)`; thông tin bài báo arXiv được trích dẫn lấy từ Semantic Scholar (M1)",
-    "elements": "Khóa `element_id`; các phần tử văn bản, công thức toán, hình/bảng sau chuẩn hóa và khử trùng (M2)",
+    "elements": "Khóa `element_id`; các phần tử văn bản, công thức toán, hình và bảng sau chuẩn hóa và khử trùng (M2)",
     "hierarchy": "Khóa `(arxiv_id, version, element_id, parent_id)`; quan hệ cha con trong cây cấu trúc từng phiên bản (M2)",
     "bibtex": "Khóa `(arxiv_id, citation_key)`; mục tài liệu tham khảo hợp nhất từ `.bib`, `\\bibitem` và `.bbl` (M2)",
-    "predictions": "Khóa `(arxiv_id, citation_key)`; tập chia dữ liệu (`train`/`valid`/`test`), nhãn thực và Top-5 ứng viên dự đoán (M3)",
+    "predictions": "Khóa `(arxiv_id, citation_key)`; tập phân chia dữ liệu (`train`/`valid`/`test`), nhãn thực và 5 ứng viên dự đoán hàng đầu (M3)",
 }
 
 
@@ -203,7 +203,7 @@ size_categories:
 Đây là bộ dữ liệu đầu ra của đồ án môn Nhập môn Khoa học Dữ liệu thực hiện tại Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM. Bộ dữ liệu tổng hợp kết quả từ 5 phân vùng thành viên, gồm 25.000 bài báo khoa học trên arXiv (41.498 phiên bản, nộp từ tháng 06/2024 đến tháng 02/2025) trải qua ba giai đoạn xử lý:
 1. Thu thập thông tin bài báo, mã nguồn đa phiên bản và danh sách tài liệu tham khảo từ Semantic Scholar (Milestone 1).
 2. Phân tích cây cấu trúc LaTeX, chuẩn hóa công thức toán học và khử trùng xuyên phiên bản cho phần tử văn bản cùng mục BibTeX (Milestone 2).
-3. Khớp mục tài liệu tham khảo BibTeX với mã bài báo arXiv bằng mô hình học máy cổ điển LightGBM Ranker và xuất kết quả xếp hạng Top-5 (Milestone 3).
+3. Khớp mục tài liệu tham khảo BibTeX với mã bài báo arXiv bằng mô hình học máy cổ điển LightGBM và xuất kết quả xếp hạng 5 ứng viên hàng đầu (Milestone 3).
 
 Liên kết liên quan:
 - Mã nguồn dự án: https://github.com/NguyenQuocDat06-AI/arxiv-harvester
@@ -219,9 +219,9 @@ Toàn bộ dữ liệu gồm {_fmt_int_vi(total_rows)} dòng chia thành {total_
 
 ## Định dạng nhãn và quy ước đánh giá MRR@5
 
-- **Tập gán nhãn đầu vào (`labels/manual_labels_reviewed.jsonl`)**: Lưu một JSON object mỗi dòng với các trường `arxiv_id`, `member_id`, `citation_key`, `groundtruth_arxiv_id` (`null` nếu ngoài arXiv), `match_reason`, `confidence`, `machine_guess`, `changed_from_auto` và `audit_note`.
-- **Bảng `predictions`**: Chỉ chứa các bài nằm trong tập `train`, `valid` hoặc `test` đã gán nhãn (chia theo đơn vị `arxiv_id`, mỗi thành viên đóng góp 1 bài Manual + 1 bài Auto vào `test` và tương tự cho `valid`).
-- **Quy ước `|Q|` (Q&A Milestone 3 STT 4 và STT 8)**: Chỉ số `MRR@5` chính được tính trên tập các mục có `groundtruth_arxiv_id` hợp lệ (các mục `null` được giữ nguyên trong bảng `predictions` để bảo toàn đủ mọi BibTeX entry của từng bài và báo cáo riêng qua tỷ lệ quy đổi toàn bảng `mrr_at_5_all_rows`).
+- **Tập gán nhãn đầu vào (`labels/manual_labels_reviewed.jsonl`)**: Lưu một đối tượng JSON mỗi dòng gồm các trường `arxiv_id`, `member_id`, `citation_key`, `groundtruth_arxiv_id` (`null` nếu ngoài arXiv), `match_reason`, `confidence`, `machine_guess`, `changed_from_auto` và `audit_note`.
+- **Bảng `predictions`**: Chỉ chứa các bài nằm trong tập huấn luyện (`train`), tập kiểm định (`valid`) hoặc tập kiểm thử (`test`) đã gán nhãn (chia theo đơn vị `arxiv_id`, mỗi thành viên đóng góp 1 bài gán nhãn thủ công và 1 bài gán nhãn tự động vào `test`, tương tự cho `valid`).
+- **Quy ước `|Q|` (giải đáp thắc mắc Milestone 3, STT 4 và STT 8)**: Chỉ số `MRR@5` chính được tính trên tập các mục có `groundtruth_arxiv_id` hợp lệ (các mục `null` được giữ nguyên trong bảng `predictions` để bảo toàn đầy đủ mọi mục BibTeX của từng bài và báo cáo riêng qua tỷ lệ quy đổi toàn bảng `mrr_at_5_all_rows`).
 
 ## Cách tải dữ liệu trong Python
 
@@ -246,7 +246,7 @@ predictions = load_dataset("nquocdat06/arxiv-harvester-data", name="predictions"
 
 
 def validate_hf_staging(staging_dir: str | Path) -> dict[str, Any]:
-    """Kiểm tra toàn diện cấu trúc thư mục, YAML card, Arrow schema và dữ liệu của 6 bảng."""
+    """Kiểm tra đầy đủ cấu trúc thư mục, cấu hình YAML, lược đồ Arrow và dữ liệu của 6 bảng."""
     root = Path(staging_dir).resolve()
     errors: list[str] = []
     table_reports: dict[str, Any] = {}

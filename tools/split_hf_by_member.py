@@ -208,8 +208,8 @@ Phần dữ liệu cá nhân gồm tổng cộng {_fmt_int_vi(total_rows)} dòng
 
 ## Định dạng nhãn và quy ước `|Q|`
 
-- Dữ liệu `predictions` lọc đúng dải `arxiv_id` phụ trách của sinh viên từ bộ chia toàn nhóm `train`/`valid`/`test` (theo Q&A Milestone 3 STT 9).
-- Chỉ số `MRR@5` chính tính trên các mục có `groundtruth_arxiv_id` hợp lệ (`|Q|`, theo Q&A STT 4), trong khi các mục ngoài arXiv giữ nguyên với giá trị `null` và báo cáo kèm tỷ lệ quy đổi toàn bảng.
+- Dữ liệu `predictions` lọc đúng dải `arxiv_id` phụ trách của sinh viên từ bộ chia toàn nhóm `train`/`valid`/`test` (theo giải đáp thắc mắc Milestone 3, STT 9).
+- Chỉ số `MRR@5` chính tính trên các mục có `groundtruth_arxiv_id` hợp lệ (`|Q|`, theo giải đáp thắc mắc Milestone 3, STT 4), trong khi các mục ngoài arXiv giữ nguyên với giá trị `null` và báo cáo kèm tỷ lệ quy đổi toàn bảng.
 
 ## Cách tải dữ liệu trong Python
 
@@ -244,12 +244,12 @@ def build_slices_hub_readme(
         meta = MEMBER_METADATA[mid]
         m = member_manifests[mid]
         t = m["tables"]
-        total_mb = m["total_bytes"] / (1024 ** 2)
+        total_mib = _fmt_mib_vi(m["total_bytes"])
         folder_url = f"https://huggingface.co/datasets/{slices_repo_id}/tree/main/{mid}"
         summary_rows.append(
-            f"| `{mid}` | {meta['name']} | `{meta['range']}` | {t['papers']['rows']:,} | "
-            f"{t['references']['rows']:,} | {t['elements']['rows']:,} | {t['hierarchy']['rows']:,} | "
-            f"{t['bibtex']['rows']:,} | {t['predictions']['rows']:,} | {total_mb:,.1f} MiB | [Mở thư mục `{mid}/`]({folder_url}) |"
+            f"| `{mid}` | {meta['name']} | `{meta['range']}` | {_fmt_int_vi(t['papers']['rows'])} | "
+            f"{_fmt_int_vi(t['references']['rows'])} | {_fmt_int_vi(t['elements']['rows'])} | {_fmt_int_vi(t['hierarchy']['rows'])} | "
+            f"{_fmt_int_vi(t['bibtex']['rows'])} | {_fmt_int_vi(t['predictions']['rows'])} | {total_mib} | [Mở thư mục `{mid}/`]({folder_url}) |"
         )
     table_md = "\n".join(summary_rows)
 
@@ -269,17 +269,17 @@ size_categories:
 - {size_tag}
 ---
 
-# arXiv Harvester — 5 Gói Dữ Liệu Tách Riêng Theo Thành Viên (5.000 bài/bạn)
+# arXiv Harvester: 5 gói dữ liệu tách riêng theo thành viên (5.000 bài mỗi thành viên)
 
-Kho trung gian chứa sẵn **5 thư mục độc lập** (`24120237/`, `24120282/`, `24120438/`, `24120470/`, `24120474/`), mỗi thư mục là một bộ dữ liệu Hugging Face **6 bảng Parquet hoàn chỉnh đã kiểm chuẩn** (`README.md` YAML + `data/{{papers,references,elements,hierarchy,bibtex,predictions}}/*.parquet`) để từng thành viên tải về và đẩy lên tài khoản Hugging Face cá nhân nộp Moodle.
+Kho trung gian chứa sẵn **5 thư mục độc lập** (`24120237/`, `24120282/`, `24120438/`, `24120470/`, `24120474/`). Mỗi thư mục là một bộ dữ liệu Hugging Face **6 bảng Parquet hoàn chỉnh đã kiểm chuẩn** (gồm `README.md` kèm cấu hình YAML và `data/{{papers,references,elements,hierarchy,bibtex,predictions}}/*.parquet`) để từng thành viên tải về và đẩy lên tài khoản Hugging Face cá nhân nộp bài trên Moodle.
 
-| MSSV | Thành viên | Dải arXiv ID | `papers` | `references` | `elements` | `hierarchy` | `bibtex` | `predictions` | Dung lượng | Link tải trực tiếp |
+| MSSV | Thành viên | Dải mã arXiv | `papers` | `references` | `elements` | `hierarchy` | `bibtex` | `predictions` | Dung lượng | Liên kết tải trực tiếp |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
 {table_md}
 
 ## Cách đẩy lên tài khoản Hugging Face cá nhân (chọn 1 trong 2 cách)
 
-### Cách 1 — Chạy 1 lệnh tự động (nhanh nhất, khuyến nghị)
+### Cách 1: Chạy một lệnh tự động (khuyến nghị)
 
 ```bash
 git clone https://github.com/NguyenQuocDat06-AI/arxiv-harvester.git
@@ -292,17 +292,17 @@ HF_TOKEN=<hf_write_token> python tools/split_hf_by_member.py publish-member \\
   --repo-id <hf_username>/arxiv-harvester-<MSSV>
 ```
 
-### Cách 2 — Chạy trực tiếp trên Google Colab (không cần cài gì trên máy)
+### Cách 2: Chạy trực tiếp trên Google Colab (không cần cài đặt trên máy cá nhân)
 
-Mở một notebook Google Colab mới và chạy 1 ô lệnh sau (thay `MSSV`, `HF_USER`, `HF_TOKEN`):
+Mở một tệp sổ tay Google Colab mới và chạy một ô lệnh sau (thay `MSSV`, `HF_USER`, `HF_TOKEN`):
 
 ```python
 !pip -q install huggingface_hub
 from huggingface_hub import HfApi, snapshot_download
 
 MSSV = "24120237"                       # Đổi thành MSSV của bạn
-HF_USER = "your-hf-username"            # Đổi thành username Hugging Face của bạn
-HF_TOKEN = "hf_xxxxxxxxx"               # Token cá nhân có quyền Write
+HF_USER = "your-hf-username"            # Đổi thành tên tài khoản Hugging Face của bạn
+HF_TOKEN = "hf_xxxxxxxxx"               # Mã token cá nhân có quyền ghi (Write)
 
 local_dir = snapshot_download(
     repo_id="{slices_repo_id}",
@@ -319,7 +319,7 @@ api.upload_folder(
     allow_patterns=["README.md", "data/**/*.parquet"],
     commit_message=f"Upload personal 6-table dataset for {{MSSV}}",
 )
-print("DONE ->", f"https://huggingface.co/datasets/{{repo_id}}")
+print("Hoàn tất:", f"https://huggingface.co/datasets/{{repo_id}}")
 ```
 """
 
